@@ -1,0 +1,210 @@
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[]
+
+type Table<Row, RequiredKeys extends keyof Row = never> = {
+  Row: Row
+  Insert: Pick<Row, RequiredKeys> & Partial<Omit<Row, RequiredKeys>>
+  Update: Partial<Row>
+  Relationships: []
+}
+
+type CT = {
+  id: string
+  nome: string
+  razao_social: string | null
+  cnpj_cpf: string | null
+  telefone: string | null
+  email_dpo: string | null
+  endereco: string | null
+  modalidades_ativas: string[]
+  dias_tolerancia_totem: number
+  regras_graduacao: Json
+  ativo: boolean
+  created_at: string
+}
+
+type Perfil = {
+  id: string
+  ct_id: string
+  nome: string
+  role: 'dono' | 'professor' | 'aluno'
+  created_at: string
+}
+
+type Aluno = {
+  id: string
+  ct_id: string
+  user_id: string | null
+  nome: string
+  telefone: string | null
+  cpf: string | null
+  data_nascimento: string | null
+  categoria_idade: 'adulto' | 'infantil'
+  modalidade: string
+  graduacao_atual: string
+  graus_atuais: number
+  data_ultima_graduacao: string | null
+  plano_nome: string | null
+  frequencia_semanal_meta: number
+  status: 'ativo' | 'inativo' | 'trancado'
+  face_embedding: string | null
+  consentimento_biometria: boolean
+  consentimento_biometria_em: string | null
+  consentimento_imagem: boolean
+  termo_aptidao_fisica: boolean
+  created_at: string
+}
+
+type Turma = {
+  id: string
+  ct_id: string
+  nome: string
+  modalidade: string
+  dias_semana: string[]
+  horario_inicio: string
+  horario_fim: string
+  professor_id: string | null
+  created_at: string
+}
+
+type Presenca = {
+  id: string
+  ct_id: string
+  aluno_id: string
+  turma_id: string | null
+  data: string
+  metodo: 'totem_facial' | 'foto_turma' | 'manual'
+  confianca: number | null
+  duracao_minutos: number
+  percepcao_esforco: number | null
+  anotacoes_tecnicas: string | null
+  created_at: string
+}
+
+type Mensalidade = {
+  id: string
+  ct_id: string
+  aluno_id: string
+  valor: number
+  forma_pagamento: 'pix' | 'cartao' | 'dinheiro' | 'boleto' | null
+  data_vencimento: string
+  data_pagamento: string | null
+  status: 'pago' | 'pendente' | 'atrasado'
+  created_at: string
+}
+
+type Venda = {
+  id: string
+  ct_id: string
+  aluno_id: string | null
+  descricao: string
+  categoria: string
+  valor: number
+  forma_pagamento: 'pix' | 'cartao' | 'dinheiro'
+  data_venda: string
+  created_at: string
+}
+
+type Graduacao = {
+  id: string
+  ct_id: string
+  aluno_id: string
+  modalidade: string
+  faixa_prajied: string
+  graus: number
+  data_conquista: string
+  observacoes: string | null
+  created_at: string
+}
+
+type Comunicado = {
+  id: string
+  ct_id: string
+  titulo: string
+  conteudo: string
+  imagem_url: string | null
+  data_evento: string | null
+  fixado: boolean
+  created_at: string
+}
+
+type TreinoCronometro = {
+  id: string
+  ct_id: string
+  aluno_id: string
+  modalidade: string
+  duracao_minutos: number
+  rounds_concluidos: number
+  nivel_intensidade: string
+  percepcao_esforco: number | null
+  anotacoes_tecnicas: string | null
+  data_treino: string
+  created_at: string
+}
+
+export type MatchAlunoFace = Pick<
+  Aluno,
+  | 'id'
+  | 'nome'
+  | 'modalidade'
+  | 'graduacao_atual'
+  | 'status'
+  | 'frequencia_semanal_meta'
+> & {
+  distancia: number
+}
+
+export interface Database {
+  public: {
+    Tables: {
+      cts: Table<CT, 'nome'>
+      perfis: Table<Perfil, 'id' | 'ct_id' | 'nome' | 'role'>
+      alunos: Table<Aluno, 'ct_id' | 'nome' | 'modalidade'>
+      turmas: Table<
+        Turma,
+        'ct_id' | 'nome' | 'modalidade' | 'horario_inicio' | 'horario_fim'
+      >
+      presencas: Table<Presenca, 'ct_id' | 'aluno_id' | 'metodo'>
+      mensalidades: Table<
+        Mensalidade,
+        'ct_id' | 'aluno_id' | 'valor' | 'data_vencimento'
+      >
+      vendas: Table<Venda, 'ct_id' | 'descricao' | 'valor'>
+      graduacoes: Table<
+        Graduacao,
+        'ct_id' | 'aluno_id' | 'modalidade' | 'faixa_prajied'
+      >
+      comunicados: Table<Comunicado, 'ct_id' | 'titulo' | 'conteudo'>
+      treinos_cronometro: Table<
+        TreinoCronometro,
+        'aluno_id' | 'modalidade' | 'duracao_minutos'
+      >
+    }
+    Views: Record<string, never>
+    Functions: {
+      get_my_ct_id: {
+        Args: Record<PropertyKey, never>
+        Returns: string | null
+      }
+      has_ct_role: {
+        Args: { allowed_roles: string[] }
+        Returns: boolean
+      }
+      match_aluno_face: {
+        Args: {
+          query_embedding: string
+          match_threshold?: number
+          p_ct_id?: string
+        }
+        Returns: MatchAlunoFace[]
+      }
+    }
+    Enums: Record<string, never>
+    CompositeTypes: Record<string, never>
+  }
+}

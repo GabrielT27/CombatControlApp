@@ -1,0 +1,814 @@
+import { useMemo, useState, type ReactNode } from 'react'
+import {
+  ArrowRight,
+  Bell,
+  CalendarDays,
+  CalendarRange,
+  ChevronLeft,
+  ChevronRight,
+  CircleCheck,
+  Clock3,
+  CreditCard,
+  Flame,
+  LogOut,
+  Megaphone,
+  Medal,
+  Settings,
+  Timer,
+  Trophy,
+  UserRound,
+} from 'lucide-react'
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { useAuth } from '../auth/AuthProvider'
+import { RoundTimerProvider } from './RoundTimer'
+import {
+  dateKey,
+  formatCurrency,
+  formatDate,
+  getMonday,
+  getWeeklyStreak,
+  parseDateOnly,
+  StudentDataProvider,
+  useStudentData,
+} from './StudentData'
+import type { Database, Json } from '../lib/database.types'
+
+type Presenca = Database['public']['Tables']['presencas']['Row']
+type Turma = Database['public']['Tables']['turmas']['Row']
+type PageProps = { title: string; eyebrow?: string; children?: ReactNode }
+
+function initials(name: string) {
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? '')
+    .join('')
+}
+
+function PageHeader({ title, eyebrow, children }: PageProps) {
+  return (
+    <header className="student-page-header">
+      <div>
+        {eyebrow && <p className="eyebrow">{eyebrow}</p>}
+        <h1>{title}</h1>
+      </div>
+      {children}
+    </header>
+  )
+}
+
+function StudentBottomNav() {
+  const { announcements } = useStudentData()
+  const links = [
+    { to: '/aluno', label: 'Início', Icon: CircleCheck, end: true },
+    { to: '/aluno/agenda', label: 'Agenda', Icon: CalendarDays },
+    { to: '/cronometro', label: 'Cronômetro', Icon: Timer },
+    { to: '/aluno/novidades', label: 'Novidades', Icon: Megaphone },
+    { to: '/aluno/perfil', label: 'Perfil', Icon: UserRound },
+  ]
+
+  return (
+    <nav aria-label="Navegação do aluno" className="student-bottom-nav">
+      {links.map(({ to, label, Icon, end }) => (
+        <NavLink
+          aria-label={label}
+          className={({ isActive }) => `bottom-nav-link${isActive ? ' is-active' : ''}`}
+          end={end}
+          key={to}
+          to={to}
+        >
+          <span className="bottom-nav-icon">
+            <Icon size={19} strokeWidth={2} />
+            {label === 'Novidades' && announcements.some((item) => item.fixado) && (
+              <span className="nav-notification-dot" />
+            )}
+          </span>
+          <span className="bottom-nav-label">{label}</span>
+        </NavLink>
+      ))}
+    </nav>
+  )
+}
+
+function StudentFrame() {
+  const { profile, signOut } = useAuth()
+  const location = useLocation()
+  const { student, loading, error, reload } = useStudentData()
+
+  if (loading) {
+    return (
+      <div className="student-app flex min-h-screen items-center justify-center">
+        <div className="loading-state" role="status">Carregando seu espaço de treino…</div>
+      </div>
+    )
+  }
+
+  if (error || !student || !profile) {
+    return (
+      <div className="student-app flex min-h-screen items-center justify-center">
+        <section className="load-error-card" role="alert">
+          <div className="load-error-icon"><UserRound size={22} /></div>
+          <h1>Não conseguimos abrir seu espaço</h1>
+          <p>{error ?? 'Seu perfil de aluno não está disponível.'}</p>
+          <div className="load-error-actions">
+            <button className="primary-button" onClick={() => void reload()} type="button">
+              Tentar novamente
+            </button>
+            <button className="text-button" onClick={() => void signOut()} type="button">
+              Sair da conta
+            </button>
+          </div>
+        </section>
+      </div>
+    )
+  }
+
+  return (
+    <div className="student-app">
+      <main className="student-main" key={location.pathname}>
+        <Outlet />
+      </main>
+      <StudentBottomNav />
+    </div>
+  )
+}
+
+export function StudentShell() {
+  return (
+    <StudentDataProvider>
+      <RoundTimerProvider>
+        <StudentFrame />
+      </RoundTimerProvider>
+    </StudentDataProvider>
+  )
+}
+
+function StudentIdentity() {
+  const { profile } = useAuth()
+  const { student } = useStudentData()
+  const [notice, setNotice] = useState(false)
+
+  if (!student) return null
+
+  return (
+    <div className="student-identity">
+      <div className="student-avatar">{initials(student.nome || profile?.nome || 'Atleta')}</div>
+      <div className="student-identity-copy">
+        <span className="identity-name">{student.nome}</span>
+        <span>{student.modalidade} · {student.graduacao_atual}</span>
+      </div>
+      <button
+        aria-label={notice ? 'Notificações já exibidas' : 'Notificações'}
+        className={`icon-button${notice ? ' is-active' : ''}`}
+        onClick={() => setNotice((value) => !value)}
+        type="button"
+      >
+        <Bell size={17} />
+      </button>
+      <NavLink aria-label="Abrir perfil e configurações" className="icon-button" to="/aluno/perfil">
+        <Settings size={17} />
+      </NavLink>
+      {notice && (
+        <span className="notice-hint" role="status">
+          Você está em dia com os avisos do seu CT.
+        </span>
+      )}
+    </div>
+  )
+}
+
+function startOfWeek(date: Date) {
+  return getMonday(date)
+}
+
+function countThisWeek(attendance: Presenca[], now = new Date()) {
+  const start = startOfWeek(now)
+  const end = new Date(start)
+  end.setDate(end.getDate() + 7)
+  return attendance.filter((record) => {
+    const date = parseDateOnly(record.data)
+    return date >= start && date < end
+  }).length
+}
+
+function nextGraduation(
+  current: string,
+  modality: string,
+  rules: Json,
+) {
+  if (rules && typeof rules === 'object' && !Array.isArray(rules)) {
+    const configuration = (rules as Record<string, Json>)[modality]
+    const ranks = Array.isArray(configuration)
+      ? configuration
+      : configuration && typeof configuration === 'object' && !Array.isArray(configuration)
+        ? (configuration as Record<string, Json>).faixas
+        : null
+    if (Array.isArray(ranks)) {
+      const names = ranks.filter((rank): rank is string => typeof rank === 'string')
+      const index = names.findIndex(
+        (rank) => rank.toLocaleLowerCase('pt-BR') === current.toLocaleLowerCase('pt-BR'),
+      )
+      if (index >= 0 && names[index + 1]) return names[index + 1]
+    }
+  }
+
+  if (modality.toLocaleLowerCase('pt-BR').includes('jiu')) {
+    const adultRanks = ['Branca', 'Azul', 'Roxa', 'Marrom', 'Preta']
+    const index = adultRanks.findIndex(
+      (rank) => rank.toLocaleLowerCase('pt-BR') === current.toLocaleLowerCase('pt-BR'),
+    )
+    if (index >= 0 && adultRanks[index + 1]) return adultRanks[index + 1]
+  }
+
+  return 'Definida pelo CT'
+}
+
+function monthsBetween(dateValue: string | null) {
+  if (!dateValue) return null
+  const date = parseDateOnly(dateValue)
+  const now = new Date()
+  return Math.max(
+    0,
+    (now.getFullYear() - date.getFullYear()) * 12 + now.getMonth() - date.getMonth(),
+  )
+}
+
+function lastActivity(attendance: Presenca[], workouts: ReturnType<typeof useStudentData>['workouts']) {
+  const latestAttendance = attendance.reduce<{
+    date: Date
+    modality: string
+    duration: number
+    label: string
+  } | null>((latest, item) => {
+    const date = item.created_at ? new Date(item.created_at) : parseDateOnly(item.data)
+    if (latest && latest.date >= date) return latest
+    return {
+      date,
+      modality: 'Treino em turma',
+      duration: item.duracao_minutos,
+      label: 'Presença registrada',
+    }
+  }, null)
+
+  const latestWorkout = workouts.reduce<{
+    date: Date
+    modality: string
+    duration: number
+    label: string
+  } | null>((latest, item) => {
+    const date = new Date(item.data_treino)
+    if (latest && latest.date >= date) return latest
+    return {
+      date,
+      modality: item.modalidade,
+      duration: item.duracao_minutos,
+      label: 'Treino concluído',
+    }
+  }, null)
+
+  if (!latestAttendance) return latestWorkout
+  if (!latestWorkout) return latestAttendance
+  return latestWorkout.date > latestAttendance.date ? latestWorkout : latestAttendance
+}
+
+function StudentHomePage() {
+  const { profile } = useAuth()
+  const { student, ct, attendance, workouts, loading } = useStudentData()
+  if (!student || !profile) return null
+
+  const weeklyGoal = Math.max(1, student.frequencia_semanal_meta)
+  const weekCount = countThisWeek(attendance)
+  const streak = getWeeklyStreak(attendance, weeklyGoal)
+  const monthCount = monthsBetween(student.data_ultima_graduacao)
+  const progress = Math.min(100, Math.round((student.graus_atuais / 4) * 100))
+  const nextRank = nextGraduation(
+    student.graduacao_atual,
+    student.modalidade,
+    ct?.regras_graduacao ?? {},
+  )
+  const activity = lastActivity(attendance, workouts)
+  const greetingName = (student.nome || profile.nome).split(/\s+/)[0]
+
+  return (
+    <div className="student-page home-page">
+      <StudentIdentity />
+      <section className="home-greeting">
+        <p>Olá, {greetingName}!</p>
+        <h1>Pronto para o próximo round?</h1>
+        <span className="modality-chip">{student.modalidade}</span>
+      </section>
+
+      <section aria-label="Evolução e graduação" className="panel graduation-card">
+        <div className="card-heading">
+          <div>
+            <p className="eyebrow">Sua evolução</p>
+            <h2>Graduação</h2>
+          </div>
+          <Medal className="card-heading-icon" size={20} />
+        </div>
+        <div className="graduation-meter">
+          <div className="graduation-meter-head">
+            <strong>{student.graduacao_atual}</strong>
+            <span>{progress}%</span>
+          </div>
+          <div
+            aria-label={`Progresso de graus: ${progress}%`}
+            className="progress-track"
+            role="progressbar"
+            aria-valuemax={100}
+            aria-valuemin={0}
+            aria-valuenow={progress}
+          >
+            <span style={{ width: `${progress}%` }} />
+          </div>
+          <div className="graduation-meter-foot">
+            <span>Próxima: {nextRank}</span>
+            <span>{student.graus_atuais}/4 graus</span>
+          </div>
+        </div>
+        <div className="graduation-stats">
+          <div>
+            <span className="stat-value">{attendance.length}</span>
+            <span className="stat-label">presenças acumuladas</span>
+          </div>
+          <div>
+            <span className="stat-value">
+              {monthCount === null ? '—' : monthCount === 0 ? 'Este mês' : `${monthCount} meses`}
+            </span>
+            <span className="stat-label">desde a última graduação</span>
+          </div>
+        </div>
+      </section>
+
+      <section className="streak-row" aria-label="Ofensiva semanal">
+        <div className="panel streak-card">
+          <Flame className="streak-flame" size={20} fill="currentColor" />
+          <div>
+            <strong>{streak} {streak === 1 ? 'semana' : 'semanas'}</strong>
+            <span>consecutivas</span>
+          </div>
+        </div>
+        <div className="panel weekly-goal-card">
+          <div className="goal-progress-copy">
+            <strong>{weekCount}/{weeklyGoal}</strong>
+            <span>da meta semanal</span>
+          </div>
+          <div className="mini-progress">
+            <span style={{ width: `${Math.min(100, (weekCount / weeklyGoal) * 100)}%` }} />
+          </div>
+        </div>
+      </section>
+
+      <section className="panel latest-workout">
+        <div className="card-heading">
+          <div>
+            <p className="eyebrow">Seu ritmo</p>
+            <h2>{activity?.label ?? 'Seu próximo treino começa aqui'}</h2>
+          </div>
+          <Trophy className="card-heading-icon" size={19} />
+        </div>
+        {activity ? (
+          <>
+            <div className="workout-stats">
+              <div><strong>{activity.duration} min</strong><span>Duração</span></div>
+              <div><strong>{activity.modality}</strong><span>Modalidade</span></div>
+              <div><strong>{weekCount}/{weeklyGoal}</strong><span>Semana</span></div>
+            </div>
+            <p className="latest-workout-date">{formatDate(dateKey(activity.date), { day: '2-digit', month: 'short' })}</p>
+          </>
+        ) : (
+          <p className="empty-copy">Registre sua primeira presença para acompanhar sua evolução por aqui.</p>
+        )}
+        <NavLink className="button-link" to="/aluno/agenda">
+          Ver detalhes <ArrowRight size={15} />
+        </NavLink>
+      </section>
+
+      <section className="home-shortcut-row">
+        <NavLink className="shortcut-card" to="/aluno/agenda">
+          <CalendarDays size={18} />
+          <span>Próximas aulas</span>
+          <ChevronRight size={16} />
+        </NavLink>
+        <NavLink className="shortcut-card" to="/cronometro">
+          <Timer size={18} />
+          <span>Iniciar cronômetro</span>
+          <ChevronRight size={16} />
+        </NavLink>
+      </section>
+      {loading && <span className="sr-only">Atualizando informações.</span>}
+    </div>
+  )
+}
+
+function normalizeWeekday(value: string) {
+  return value
+    .trim()
+    .toLocaleLowerCase('pt-BR')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+}
+
+function classOccursOnDate(item: Turma, date: Date) {
+  const aliases = [
+    ['domingo', 'dom', '0'],
+    ['segunda', 'segunda-feira', 'seg', '1'],
+    ['terca', 'terca-feira', 'ter', '2'],
+    ['quarta', 'quarta-feira', 'qua', '3'],
+    ['quinta', 'quinta-feira', 'qui', '4'],
+    ['sexta', 'sexta-feira', 'sex', '5'],
+    ['sabado', 'sab', '6'],
+  ]
+  const dayAliases = aliases[date.getDay()].map(normalizeWeekday)
+  return item.dias_semana.some((day) => dayAliases.includes(normalizeWeekday(day)))
+}
+
+function CalendarDay({
+  date,
+  currentMonth,
+  selected,
+  hasPresence,
+  hasClass,
+  hasEvent,
+  onSelect,
+}: {
+  date: Date
+  currentMonth: number
+  selected: boolean
+  hasPresence: boolean
+  hasClass: boolean
+  hasEvent: boolean
+  onSelect: (date: Date) => void
+}) {
+  const outsideMonth = date.getMonth() !== currentMonth
+  const today = dateKey(date) === dateKey(new Date())
+  return (
+    <button
+      aria-label={`${date.getDate()} de ${date.toLocaleDateString('pt-BR', { month: 'long' })}${hasPresence ? ', presença registrada' : ''}${hasClass ? ', aula' : ''}${hasEvent ? ', evento' : ''}`}
+      aria-pressed={selected}
+      className={[
+        'calendar-day',
+        outsideMonth ? 'is-outside' : '',
+        selected ? 'is-selected' : '',
+        today ? 'is-today' : '',
+      ].filter(Boolean).join(' ')}
+      onClick={() => onSelect(date)}
+      type="button"
+    >
+      <span>{date.getDate()}</span>
+      <span className="calendar-markers" aria-hidden="true">
+        {hasPresence && <i className="marker-presence" />}
+        {hasClass && <i className="marker-class" />}
+        {hasEvent && <i className="marker-event" />}
+      </span>
+    </button>
+  )
+}
+
+function StudentAgendaPage() {
+  const { attendance, classes, announcements } = useStudentData()
+  const [selectedDate, setSelectedDate] = useState(() => new Date())
+  const [view, setView] = useState<'mensal' | 'semanal'>('mensal')
+  const monthStart = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1)
+  const monthTitle = new Intl.DateTimeFormat('pt-BR', {
+    month: 'long',
+    year: 'numeric',
+  }).format(monthStart)
+
+  const calendarDays = useMemo(() => {
+    const first = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1)
+    const start = new Date(first)
+    start.setDate(first.getDate() - ((first.getDay() + 6) % 7))
+    const length = view === 'mensal' ? 42 : 7
+    const weekStart = view === 'semanal' ? getMonday(selectedDate) : start
+    return Array.from({ length }, (_, index) => {
+      const date = new Date(weekStart)
+      date.setDate(weekStart.getDate() + index)
+      return date
+    })
+  }, [selectedDate, view])
+
+  const selectedKey = dateKey(selectedDate)
+  const selectedAttendance = attendance.filter((item) => item.data === selectedKey)
+  const selectedClasses = classes.filter((item) => classOccursOnDate(item, selectedDate))
+  const selectedEvents = announcements.filter((item) => item.data_evento === selectedKey)
+  const headings = view === 'mensal'
+    ? ['SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB', 'DOM']
+    : ['SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB', 'DOM']
+
+  function changeMonth(direction: number) {
+    setSelectedDate((current) => new Date(current.getFullYear(), current.getMonth() + direction, 1))
+  }
+
+  function changeWeek(direction: number) {
+    setSelectedDate((current) => {
+      const next = new Date(current)
+      next.setDate(next.getDate() + direction * 7)
+      return next
+    })
+  }
+
+  return (
+    <div className="student-page agenda-page">
+      <PageHeader title="Agenda" eyebrow="Sua semana em movimento">
+        <CalendarRange className="page-header-icon" size={21} />
+      </PageHeader>
+      <div className="segmented-control" aria-label="Visualização da agenda">
+        <button
+          aria-pressed={view === 'semanal'}
+          className={view === 'semanal' ? 'is-selected' : ''}
+          onClick={() => setView('semanal')}
+          type="button"
+        >
+          Semanal
+        </button>
+        <button
+          aria-pressed={view === 'mensal'}
+          className={view === 'mensal' ? 'is-selected' : ''}
+          onClick={() => setView('mensal')}
+          type="button"
+        >
+          Mensal
+        </button>
+      </div>
+
+      <section className="panel calendar-panel">
+        <header className="calendar-heading">
+          <button
+            aria-label={view === 'mensal' ? 'Mês anterior' : 'Semana anterior'}
+            className="icon-button"
+            onClick={() => view === 'mensal' ? changeMonth(-1) : changeWeek(-1)}
+            type="button"
+          >
+            <ChevronLeft size={17} />
+          </button>
+          <h2>{view === 'mensal' ? monthTitle : `Semana de ${formatDate(dateKey(getMonday(selectedDate)), { day: 'numeric', month: 'short' })}`}</h2>
+          <button
+            aria-label={view === 'mensal' ? 'Próximo mês' : 'Próxima semana'}
+            className="icon-button"
+            onClick={() => view === 'mensal' ? changeMonth(1) : changeWeek(1)}
+            type="button"
+          >
+            <ChevronRight size={17} />
+          </button>
+        </header>
+        <div className="calendar-grid calendar-weekdays">
+          {headings.map((day) => <span key={day}>{day}</span>)}
+        </div>
+        <div className="calendar-grid calendar-dates">
+          {calendarDays.map((date) => {
+            const key = dateKey(date)
+            return (
+              <CalendarDay
+                currentMonth={selectedDate.getMonth()}
+                date={date}
+                hasClass={classes.some((item) => classOccursOnDate(item, date))}
+                hasEvent={announcements.some((item) => item.data_evento === key)}
+                hasPresence={attendance.some((item) => item.data === key)}
+                key={key}
+                onSelect={setSelectedDate}
+                selected={key === selectedKey}
+              />
+            )
+          })}
+        </div>
+        <div className="calendar-legend">
+          <span><i className="marker-presence" /> Presença</span>
+          <span><i className="marker-class" /> Aula</span>
+          <span><i className="marker-event" /> Evento</span>
+        </div>
+      </section>
+
+      <section className="agenda-details">
+        <div className="section-title-row">
+          <div>
+            <p className="eyebrow">Dia selecionado</p>
+            <h2>{formatDate(selectedKey, { weekday: 'long', day: 'numeric', month: 'long' })}</h2>
+          </div>
+          <span className="agenda-date-chip">{selectedAttendance.length} presença(s)</span>
+        </div>
+        {selectedEvents.map((event) => (
+          <article className="agenda-event-card" key={event.id}>
+            <span className="event-accent" />
+            <div><strong>{event.titulo}</strong><p>{event.conteudo}</p></div>
+          </article>
+        ))}
+        {selectedClasses.length > 0 ? selectedClasses.map((item) => (
+          <article className="schedule-card" key={item.id}>
+            <span className="schedule-icon"><Clock3 size={17} /></span>
+            <div className="schedule-main">
+              <strong>{item.nome}</strong>
+              <span>{item.modalidade}</span>
+            </div>
+            <time>{item.horario_inicio.slice(0, 5)}</time>
+          </article>
+        )) : (
+          <p className="empty-copy">Nenhuma aula prevista para este dia.</p>
+        )}
+        {selectedAttendance.map((item) => (
+          <article className="attendance-chip" key={item.id}>
+            <CircleCheck size={15} />
+            Presença registrada · {item.duracao_minutos} min
+          </article>
+        ))}
+      </section>
+    </div>
+  )
+}
+
+function StudentAnnouncementsPage() {
+  const { announcements } = useStudentData()
+  return (
+    <div className="student-page announcements-page">
+      <PageHeader title="Novidades" eyebrow="Fique por dentro do seu CT">
+        <Megaphone className="page-header-icon" size={21} />
+      </PageHeader>
+      {announcements.length > 0 ? (
+        <div className="announcement-list">
+          {announcements.map((item) => (
+            <article className={`panel announcement-card${item.fixado ? ' is-pinned' : ''}`} key={item.id}>
+              <div className="announcement-meta">
+                <span>{item.fixado ? 'FIXADO' : 'COMUNICADO'}</span>
+                <time>
+                  {item.data_evento
+                    ? formatDate(item.data_evento, { day: '2-digit', month: 'short' })
+                    : formatDate(item.created_at, { day: '2-digit', month: 'short' })}
+                </time>
+              </div>
+              <h2>{item.titulo}</h2>
+              <p>{item.conteudo}</p>
+              {item.imagem_url && (
+                <img
+                  alt=""
+                  className="announcement-image"
+                  loading="lazy"
+                  src={item.imagem_url}
+                />
+              )}
+            </article>
+          ))}
+        </div>
+      ) : (
+        <section className="panel empty-panel">
+          <Megaphone size={24} />
+          <h2>Sem novidades por enquanto</h2>
+          <p>Quando seu CT publicar um comunicado, ele aparece aqui.</p>
+        </section>
+      )}
+    </div>
+  )
+}
+
+function StudentProfilePage() {
+  const { profile, signOut } = useAuth()
+  const { student, graduations, fees, attendance } = useStudentData()
+  const [financeTab, setFinanceTab] = useState<'mensalidade' | 'faturas' | 'planos'>('mensalidade')
+  if (!student || !profile) return null
+
+  const paidFees = fees.filter((fee) => fee.status === 'pago')
+  const displayedFees = financeTab === 'mensalidade'
+    ? fees.slice(0, 1)
+    : financeTab === 'faturas'
+      ? fees
+      : fees.filter((fee) => fee.status === 'pendente' || fee.status === 'atrasado')
+
+  return (
+    <div className="student-page profile-page">
+      <PageHeader title="Meu perfil" eyebrow="Sua jornada no CT">
+        <button className="icon-button" onClick={() => void signOut()} title="Sair da conta" type="button">
+          <LogOut size={18} />
+        </button>
+      </PageHeader>
+
+      <section className="panel profile-hero">
+        <div className="profile-avatar">{initials(student.nome || profile.nome)}</div>
+        <div className="profile-identity">
+          <h2>{student.nome}</h2>
+          <p>Atleta · {student.modalidade}</p>
+          <span className="belt-chip">{student.graduacao_atual} · {student.graus_atuais} graus</span>
+        </div>
+      </section>
+
+      <section className="profile-section">
+        <div className="section-title-row">
+          <div><p className="eyebrow">Sua jornada</p><h2>Graduações</h2></div>
+          <Medal className="page-header-icon" size={20} />
+        </div>
+        <div className="timeline">
+          {graduations.length > 0 ? graduations.map((item) => (
+            <article className="timeline-item" key={item.id}>
+              <span className="timeline-dot" />
+              <div className="timeline-copy">
+                <strong>{item.faixa_prajied}</strong>
+                <span>{item.modalidade} · {item.graus} graus</span>
+                {item.observacoes && <p>{item.observacoes}</p>}
+              </div>
+              <time>{formatDate(item.data_conquista, { month: 'short', year: 'numeric' })}</time>
+            </article>
+          )) : (
+            <article className="timeline-item">
+              <span className="timeline-dot is-current" />
+              <div className="timeline-copy">
+                <strong>{student.graduacao_atual}</strong>
+                <span>Graduação atual · {student.graus_atuais} graus</span>
+              </div>
+              <time>
+                {student.data_ultima_graduacao
+                  ? formatDate(student.data_ultima_graduacao, { month: 'short', year: 'numeric' })
+                  : 'Atual'}
+              </time>
+            </article>
+          )}
+        </div>
+      </section>
+
+      <section className="profile-section">
+        <div className="section-title-row">
+          <div><p className="eyebrow">Conquistas</p><h2>Marcos da jornada</h2></div>
+          <Trophy className="page-header-icon" size={20} />
+        </div>
+        <div className="achievement-row">
+          {[
+            { label: 'Faixa atual', value: student.graduacao_atual },
+            { label: 'Graus', value: `${student.graus_atuais}` },
+            { label: 'Presenças', value: `${attendance.length}` },
+            { label: 'Frequência', value: `${student.frequencia_semanal_meta}/sem` },
+          ].map((achievement) => (
+            <div className="achievement" key={achievement.label}>
+              <span><Trophy size={17} /></span>
+              <strong>{achievement.value}</strong>
+              <small>{achievement.label}</small>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="profile-section finance-section">
+        <div className="section-title-row">
+          <div><p className="eyebrow">Acesso rápido</p><h2>Financeiro</h2></div>
+          <CreditCard className="page-header-icon" size={20} />
+        </div>
+        <div className="finance-tabs" role="tablist" aria-label="Opções financeiras">
+          {(['mensalidade', 'faturas', 'planos'] as const).map((tab) => (
+            <button
+              aria-selected={financeTab === tab}
+              className={financeTab === tab ? 'is-selected' : ''}
+              key={tab}
+              onClick={() => setFinanceTab(tab)}
+              role="tab"
+              type="button"
+            >
+              {tab[0].toUpperCase() + tab.slice(1)}
+            </button>
+          ))}
+        </div>
+        {displayedFees.length > 0 ? displayedFees.map((fee) => (
+          <article className="fee-row" key={fee.id}>
+            <span className={`fee-status status-${fee.status}`} />
+            <div>
+              <strong>
+                {financeTab === 'planos' ? student.plano_nome ?? 'Plano ativo' : 'Mensalidade'}
+              </strong>
+              <span>Vencimento {formatDate(fee.data_vencimento)}</span>
+            </div>
+            <div className="fee-value">
+              <strong>{formatCurrency(fee.valor)}</strong>
+              <span>{fee.status}</span>
+            </div>
+          </article>
+        )) : (
+          <div className="finance-empty">
+            <p>
+              {financeTab === 'planos'
+                ? student.plano_nome ?? 'Nenhum plano informado'
+                : 'Nenhuma cobrança encontrada.'}
+            </p>
+            {financeTab === 'mensalidade' && paidFees.length > 0 && (
+              <span>Último pagamento registrado em {formatDate(paidFees[0].data_pagamento ?? paidFees[0].data_vencimento)}.</span>
+            )}
+          </div>
+        )}
+        <NavLink className="profile-action-link" to="/aluno/agenda">
+          Ver agenda de pagamentos <ArrowRight size={15} />
+        </NavLink>
+      </section>
+    </div>
+  )
+}
+
+export function StudentHome() {
+  return <StudentHomePage />
+}
+
+export function StudentAgenda() {
+  return <StudentAgendaPage />
+}
+
+export function StudentAnnouncements() {
+  return <StudentAnnouncementsPage />
+}
+
+export function StudentProfile() {
+  return <StudentProfilePage />
+}
