@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import {
   ArrowRight,
   Bell,
+  Building2,
   CalendarDays,
   CalendarRange,
   ChevronLeft,
@@ -94,7 +95,7 @@ function StudentBottomNav() {
 function StudentFrame() {
   const { profile, signOut } = useAuth()
   const location = useLocation()
-  const { student, loading, error, reload } = useStudentData()
+  const { student, warnings, loading, error, reload } = useStudentData()
 
   if (loading) {
     return (
@@ -127,6 +128,12 @@ function StudentFrame() {
   return (
     <div className="student-app">
       <main className="student-main" key={location.pathname}>
+        {warnings.length > 0 && (
+          <div className="student-data-warning" role="alert">
+            <strong>Algumas informações não puderam ser carregadas.</strong>
+            <ul>{warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>
+          </div>
+        )}
         <Outlet />
       </main>
       <StudentBottomNav />
@@ -241,7 +248,7 @@ function lastActivity(attendance: Presenca[], workouts: ReturnType<typeof useStu
     duration: number
     label: string
   } | null>((latest, item) => {
-    const date = item.created_at ? new Date(item.created_at) : parseDateOnly(item.data)
+    const date = parseDateOnly(item.data)
     if (latest && latest.date >= date) return latest
     return {
       date,
@@ -274,7 +281,7 @@ function lastActivity(attendance: Presenca[], workouts: ReturnType<typeof useStu
 
 function StudentHomePage() {
   const { profile } = useAuth()
-  const { student, ct, attendance, workouts, loading } = useStudentData()
+  const { student, ct, attendance, classes, fees, workouts, loading } = useStudentData()
   if (!student || !profile) return null
 
   const weeklyGoal = Math.max(1, student.frequencia_semanal_meta)
@@ -289,10 +296,31 @@ function StudentHomePage() {
   )
   const activity = lastActivity(attendance, workouts)
   const greetingName = (student.nome || profile.nome).split(/\s+/)[0]
+  const nextClasses = getUpcomingClasses(classes)
+  const latestFee = fees[0]
+  const financeStatus = latestFee
+    ? latestFee.status === 'pago'
+      ? 'Em dia'
+      : latestFee.status === 'atrasado'
+        ? 'Pagamento atrasado'
+        : 'Pagamento pendente'
+    : 'Sem cobranças cadastradas'
 
   return (
     <div className="student-page home-page">
       <StudentIdentity />
+      <section aria-label="Centro de treinamento" className="ct-welcome-card">
+        <div className="ct-welcome-logo">
+          {ct?.logo_url
+            ? <img alt="" src={ct.logo_url} />
+            : <Building2 aria-hidden="true" size={23} />}
+        </div>
+        <div>
+          <p className="eyebrow">Seu centro de treinamento</p>
+          <h2>{ct?.nome ?? 'Seu CT'}</h2>
+          <p>Bem-vindo ao seu espaço de treino, {greetingName}.</p>
+        </div>
+      </section>
       <section className="home-greeting">
         <p>Olá, {greetingName}!</p>
         <h1>Pronto para o próximo round?</h1>
@@ -397,6 +425,59 @@ function StudentHomePage() {
           <ChevronRight size={16} />
         </NavLink>
       </section>
+      <section aria-label="Próximas aulas" className="panel upcoming-classes">
+        <div className="card-heading">
+          <div>
+            <p className="eyebrow">Na agenda</p>
+            <h2>Próximas aulas</h2>
+          </div>
+          <CalendarDays className="card-heading-icon" size={19} />
+        </div>
+        {nextClasses.length > 0 ? (
+          <div className="upcoming-class-list">
+            {nextClasses.map(({ item, startsAt }) => (
+              <article className="schedule-card" key={`${item.id}-${startsAt.toISOString()}`}>
+                <span className="schedule-icon"><Clock3 size={17} /></span>
+                <div className="schedule-main">
+                  <strong>{item.nome}</strong>
+                  <span>
+                    {item.modalidade} · {new Intl.DateTimeFormat('pt-BR', {
+                      weekday: 'short',
+                      day: '2-digit',
+                      month: 'short',
+                    }).format(startsAt)}
+                  </span>
+                </div>
+                <time dateTime={`${dateKey(startsAt)}T${item.horario_inicio}`}>
+                  {item.horario_inicio.slice(0, 5)}
+                </time>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <p className="empty-copy">Seu CT ainda não publicou os horários das aulas.</p>
+        )}
+        <NavLink className="profile-action-link" to="/aluno/agenda">
+          Abrir agenda <ArrowRight size={15} />
+        </NavLink>
+      </section>
+      <section aria-label="Status financeiro" className="panel finance-status-card">
+        <div className="card-heading">
+          <div>
+            <p className="eyebrow">Financeiro</p>
+            <h2>{financeStatus}</h2>
+          </div>
+          <CreditCard className="card-heading-icon" size={19} />
+        </div>
+        <p className="empty-copy">
+          {latestFee
+            ? `Mensalidade com vencimento em ${formatDate(latestFee.data_vencimento)}.`
+            : 'Quando o CT cadastrar uma mensalidade, o status será exibido aqui.'}
+        </p>
+        <NavLink className="profile-action-link" to="/aluno/perfil">
+          Ver financeiro <ArrowRight size={15} />
+        </NavLink>
+      </section>
       {loading && <span className="sr-only">Atualizando informações.</span>}
     </div>
   )
@@ -422,6 +503,30 @@ function classOccursOnDate(item: Turma, date: Date) {
   ]
   const dayAliases = aliases[date.getDay()].map(normalizeWeekday)
   return item.dias_semana.some((day) => dayAliases.includes(normalizeWeekday(day)))
+}
+
+function getUpcomingClasses(classes: Turma[], now = new Date()) {
+  const results: Array<{ item: Turma; startsAt: Date }> = []
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+
+  for (let offset = 0; offset <= 7; offset += 1) {
+    const date = new Date(today)
+    date.setDate(today.getDate() + offset)
+
+    for (const item of classes) {
+      if (!classOccursOnDate(item, date)) continue
+      const [hours, minutes] = item.horario_inicio.split(':').map(Number)
+      if (!Number.isInteger(hours) || !Number.isInteger(minutes)) continue
+
+      const startsAt = new Date(date)
+      startsAt.setHours(hours, minutes, 0, 0)
+      if (startsAt >= now) results.push({ item, startsAt })
+    }
+  }
+
+  return results
+    .sort((left, right) => left.startsAt.getTime() - right.startsAt.getTime())
+    .slice(0, 3)
 }
 
 function CalendarDay({

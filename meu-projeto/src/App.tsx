@@ -1,16 +1,33 @@
+import { lazy, Suspense, type ReactNode } from 'react'
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { AuthProvider, getRoleHome, useAuth } from './auth/AuthProvider'
 import { SplashScreen } from './components/Brand'
-import { LoginPage, SignupPage } from './pages/AuthPages'
-import { RoundTimerPage } from './student/RoundTimer'
-import {
-  StudentAgenda,
-  StudentAnnouncements,
-  StudentHome,
-  StudentProfile,
-  StudentShell,
-} from './student/StudentPages'
 import './App.css'
+
+const LoginPage = lazy(() => import('./pages/AuthPages').then((module) => ({ default: module.LoginPage })))
+const SignupPage = lazy(() => import('./pages/AuthPages').then((module) => ({ default: module.SignupPage })))
+const AcceptInvitePage = lazy(() => import('./pages/AuthPages').then((module) => ({ default: module.AcceptInvitePage })))
+const InviteStudentPage = lazy(() => import('./admin/AdminPages').then((module) => ({ default: module.InviteStudentPage })))
+const AdminShell = lazy(() => import('./admin/AdminShell').then((module) => ({ default: module.AdminShell })))
+const AdminDashboardPage = lazy(() => import('./admin/AdminDashboard').then((module) => ({ default: module.AdminDashboardPage })))
+const AdminFinancePage = lazy(() => import('./admin/AdminFinance').then((module) => ({ default: module.AdminFinancePage })))
+const AdminStudentsPage = lazy(() => import('./admin/AdminStudents').then((module) => ({ default: module.AdminStudentsPage })))
+const AdminStudentRecordPage = lazy(() => import('./admin/AdminStudents').then((module) => ({ default: module.AdminStudentRecordPage })))
+const AdminClassesPage = lazy(() => import('./admin/AdminClasses').then((module) => ({ default: module.AdminClassesPage })))
+const AdminGraduationPage = lazy(() => import('./admin/AdminGraduation').then((module) => ({ default: module.AdminGraduationPage })))
+const AdminAnnouncementsPage = lazy(() => import('./admin/AdminContentSettings').then((module) => ({ default: module.AdminAnnouncementsPage })))
+const AdminSettingsPage = lazy(() => import('./admin/AdminContentSettings').then((module) => ({ default: module.AdminSettingsPage })))
+const AdminTotemPage = lazy(() => import('./admin/AdminTotemPage').then((module) => ({ default: module.AdminTotemPage })))
+const RoundTimerPage = lazy(() => import('./student/RoundTimer').then((module) => ({ default: module.RoundTimerPage })))
+const StudentAgenda = lazy(() => import('./student/StudentPages').then((module) => ({ default: module.StudentAgenda })))
+const StudentAnnouncements = lazy(() => import('./student/StudentPages').then((module) => ({ default: module.StudentAnnouncements })))
+const StudentHome = lazy(() => import('./student/StudentPages').then((module) => ({ default: module.StudentHome })))
+const StudentProfile = lazy(() => import('./student/StudentPages').then((module) => ({ default: module.StudentProfile })))
+const StudentShell = lazy(() => import('./student/StudentPages').then((module) => ({ default: module.StudentShell })))
+
+function PageSuspense({ children }: { children: ReactNode }) {
+  return <Suspense fallback={<SplashScreen />}>{children}</Suspense>
+}
 
 function ProfileRequired() {
   const { error, refreshProfile, session, signOut } = useAuth()
@@ -73,6 +90,21 @@ function RequireRoles({ allowed }: { allowed: Array<'dono' | 'professor' | 'alun
 
 function StartRedirect() {
   const { session, profile, loading } = useAuth()
+  const location = useLocation()
+  const callbackParams = new URLSearchParams(location.hash.slice(1))
+  const callbackType = callbackParams.get('type')
+  if (
+    callbackParams.get('error_code') === 'otp_expired'
+    || callbackType === 'invite'
+    || callbackType === 'recovery'
+  ) {
+    return (
+      <Navigate
+        replace
+        to={{ hash: location.hash, pathname: '/convite/aceitar' }}
+      />
+    )
+  }
   if (loading) return <SplashScreen />
   if (!session) return <Navigate replace to="/login" />
   if (!profile) return <ProfileRequired />
@@ -87,48 +119,43 @@ function PublicOnly() {
   return <Outlet />
 }
 
-function StaffDashboard() {
-  const { profile, signOut } = useAuth()
-  return (
-    <main className="staff-placeholder">
-      <div className="staff-placeholder-card">
-        <p className="eyebrow">Área de gestão</p>
-        <h1>Olá, {profile?.nome}.</h1>
-        <p>Seu perfil de {profile?.role} está autenticado. O painel administrativo será exibido aqui.</p>
-        <button
-          className="primary-button"
-          onClick={() => void signOut()}
-          type="button"
-        >
-          Sair da conta
-        </button>
-      </div>
-    </main>
-  )
-}
-
 function AppRoutes() {
   return (
     <Routes>
       <Route element={<StartRedirect />} path="/" />
       <Route element={<PublicOnly />}>
-        <Route element={<LoginPage />} path="/login" />
-        <Route element={<SignupPage />} path="/cadastro" />
+        <Route element={<PageSuspense><LoginPage /></PageSuspense>} path="/login" />
+        <Route element={<PageSuspense><SignupPage /></PageSuspense>} path="/cadastro" />
       </Route>
+      <Route element={<PageSuspense><AcceptInvitePage /></PageSuspense>} path="/convite/aceitar" />
       <Route element={<RequireSession />}>
-        <Route element={<RequireRoles allowed={['aluno']} />}>
-          <Route element={<StudentShell />}>
-            <Route element={<Outlet />} path="/aluno">
-              <Route element={<StudentHome />} index />
-              <Route element={<StudentAgenda />} path="agenda" />
-              <Route element={<StudentAnnouncements />} path="novidades" />
-              <Route element={<StudentProfile />} path="perfil" />
+        <Route element={<RequireRoles allowed={['dono', 'professor']} />}>
+          <Route element={<PageSuspense><AdminShell /></PageSuspense>}>
+            <Route element={<Outlet />} path="/admin">
+              <Route element={<Navigate replace to="/admin/dashboard" />} index />
+              <Route element={<PageSuspense><AdminDashboardPage /></PageSuspense>} path="dashboard" />
+              <Route element={<PageSuspense><AdminFinancePage /></PageSuspense>} path="financeiro" />
+              <Route element={<PageSuspense><AdminStudentsPage /></PageSuspense>} path="alunos" />
+              <Route element={<PageSuspense><AdminStudentRecordPage /></PageSuspense>} path="alunos/:id" />
+              <Route element={<PageSuspense><InviteStudentPage /></PageSuspense>} path="alunos/convidar" />
+              <Route element={<PageSuspense><AdminClassesPage /></PageSuspense>} path="turmas" />
+              <Route element={<PageSuspense><AdminGraduationPage /></PageSuspense>} path="graduacao" />
+              <Route element={<PageSuspense><AdminAnnouncementsPage /></PageSuspense>} path="novidades" />
+              <Route element={<PageSuspense><AdminSettingsPage /></PageSuspense>} path="configuracoes" />
             </Route>
-            <Route element={<RoundTimerPage />} path="/cronometro" />
+            <Route element={<PageSuspense><AdminTotemPage /></PageSuspense>} path="/totem" />
           </Route>
         </Route>
-        <Route element={<RequireRoles allowed={['dono', 'professor']} />}>
-          <Route element={<StaffDashboard />} path="/admin/dashboard" />
+        <Route element={<RequireRoles allowed={['aluno']} />}>
+          <Route element={<PageSuspense><StudentShell /></PageSuspense>}>
+            <Route element={<Outlet />} path="/aluno">
+              <Route element={<PageSuspense><StudentHome /></PageSuspense>} index />
+              <Route element={<PageSuspense><StudentAgenda /></PageSuspense>} path="agenda" />
+              <Route element={<PageSuspense><StudentAnnouncements /></PageSuspense>} path="novidades" />
+              <Route element={<PageSuspense><StudentProfile /></PageSuspense>} path="perfil" />
+            </Route>
+            <Route element={<PageSuspense><RoundTimerPage /></PageSuspense>} path="/cronometro" />
+          </Route>
         </Route>
       </Route>
       <Route element={<StartRedirect />} path="*" />

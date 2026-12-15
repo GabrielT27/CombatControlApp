@@ -25,6 +25,14 @@ type CT = {
   dias_tolerancia_totem: number
   regras_graduacao: Json
   ativo: boolean
+  plano: 'starter' | 'pro' | 'master'
+  preco_mensal: number
+  limite_alunos: number | null
+  limite_professores: number | null
+  tem_chamada_foto: boolean
+  tem_totem_facial: boolean
+  tem_landing_page: boolean
+  logo_url: string | null
   created_at: string
 }
 
@@ -57,6 +65,7 @@ type Aluno = {
   consentimento_biometria_em: string | null
   consentimento_imagem: boolean
   termo_aptidao_fisica: boolean
+  ativado_em: string | null
   created_at: string
 }
 
@@ -202,6 +211,10 @@ export interface Database {
           p_ct_id?: string
         }
         Returns: MatchAlunoFace[]
+      }
+      promote_students: {
+        Args: { p_promotions: Json }
+        Returns: undefined
       }
     }
     Enums: Record<string, never>

@@ -35,6 +35,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const sessionRef = useRef<Session | null>(null)
+  const sessionVersion = useRef(0)
 
   const refreshProfile = useCallback(async (userId?: string) => {
     const id = userId ?? sessionRef.current?.user.id
@@ -75,6 +76,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let active = true
 
     const applySession = (nextSession: Session | null) => {
+      const version = sessionVersion.current + 1
+      sessionVersion.current = version
       sessionRef.current = nextSession
       setSession(nextSession)
 
@@ -87,7 +90,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       setLoading(true)
       window.setTimeout(() => {
-        if (active) {
+        if (
+          active
+          && sessionVersion.current === version
+          && sessionRef.current?.user.id === nextSession.user.id
+        ) {
           void refreshProfile(nextSession.user.id).catch(() => undefined)
         }
       }, 0)

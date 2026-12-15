@@ -1,7 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { Apple, ArrowLeft, Eye, EyeOff } from 'lucide-react'
-import { Brand } from '../components/Brand'
+import { Brand, SplashScreen } from '../components/Brand'
 import { getRoleHome, useAuth } from '../auth/AuthProvider'
 import { supabase } from '../lib/supabase'
 
@@ -39,12 +39,14 @@ function SocialButtons() {
   async function signInWithProvider(provider: 'google' | 'apple') {
     setSocialError(null)
     setLoadingProvider(provider)
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider,
-      options: { redirectTo: window.location.origin },
-    })
-    if (error) {
-      setSocialError(error.message)
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider,
+        options: { redirectTo: window.location.origin },
+      })
+      if (error) throw error
+    } catch (oauthError) {
+      setSocialError(errorMessage(oauthError))
       setLoadingProvider(null)
     }
   }
@@ -122,14 +124,18 @@ export function LoginPage() {
     }
 
     setBusy(true)
-    const { error: resetError } = await supabase.auth.resetPasswordForEmail(
-      email.trim(),
-      { redirectTo: `${window.location.origin}/login` },
-    )
-    setBusy(false)
-
-    if (resetError) setError(resetError.message)
-    else setNotice('Se este e-mail estiver cadastrado, enviaremos um link de recuperação.')
+    try {
+      const { error: resetError } = await supabase.auth.resetPasswordForEmail(
+        email.trim(),
+        { redirectTo: `${window.location.origin}/convite/aceitar` },
+      )
+      if (resetError) throw resetError
+      setNotice('Se este e-mail estiver cadastrado, enviaremos um link de recuperação.')
+    } catch (resetError) {
+      setError(errorMessage(resetError))
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
@@ -197,7 +203,7 @@ export function LoginPage() {
 
 export function SignupPage() {
   const navigate = useNavigate()
-  const { session, profile } = useAuth()
+  const { refreshProfile, session, profile } = useAuth()
   const [name, setName] = useState('')
   const [ctName, setCtName] = useState('')
   const [email, setEmail] = useState('')
@@ -214,39 +220,33 @@ export function SignupPage() {
     setError(null)
     setNotice(null)
 
-    const { data, error: signupError } = await supabase.auth.signUp({
-      email: email.trim(),
-      password,
-      options: {
-        data: { nome: name.trim(), ct_name: ctName.trim() },
-        emailRedirectTo: window.location.origin,
-      },
-    })
-
-    setBusy(false)
-    if (signupError) {
-      setError(signupError.message)
-      return
-    }
-
-    if (!data.session) {
-      setNotice('Conta criada. Verifique seu e-mail para confirmar o cadastro.')
-      return
-    }
-
     try {
-      const { data: profileData, error: profileError } = await supabase
-        .from('perfis')
-        .select('id, ct_id, nome, role, created_at')
-        .eq('id', data.user.id)
-        .maybeSingle()
-      if (profileError) throw profileError
+      const { data, error: signupError } = await supabase.auth.signUp({
+        email: email.trim(),
+        password,
+        options: {
+          data: { nome: name.trim(), ct_name: ctName.trim() },
+          emailRedirectTo: window.location.origin,
+        },
+      })
+
+      if (signupError) throw signupError
+      if (!data.user) throw new Error('O Supabase não retornou o usuário criado.')
+
+      if (!data.session) {
+        setNotice('Conta criada. Verifique seu e-mail para confirmar o cadastro.')
+        return
+      }
+
+      const profileData = await refreshProfile(data.user.id)
       if (!profileData) {
         throw new Error('Cadastro feito, mas o perfil não apareceu. Verifique a migration do Supabase.')
       }
       navigate(getRoleHome(profileData.role), { replace: true })
     } catch (profileLoadError) {
       setError(errorMessage(profileLoadError))
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -307,6 +307,107 @@ export function SignupPage() {
       <p className="auth-switch">
         Já tem acesso? <Link to="/login">Entrar</Link>
       </p>
+    </AuthFrame>
+  )
+}
+
+export function AcceptInvitePage() {
+  const navigate = useNavigate()
+  const { error: profileError, loading, profile, refreshProfile, session } = useAuth()
+  const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const callbackParams = new URLSearchParams(window.location.hash.slice(1))
+  const expiredLink = callbackParams.get('error_code') === 'otp_expired'
+
+  if (loading) return <SplashScreen />
+  if (session && profile && profile.role !== 'aluno') {
+    return <Navigate replace to={getRoleHome(profile.role)} />
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setError(null)
+    if (!session || !profile) {
+      setError(profileError ?? 'Este convite não está ativo. Peça um novo convite ao seu CT.')
+      return
+    }
+    if (password !== confirmPassword) {
+      setError('As senhas informadas não coincidem.')
+      return
+    }
+
+    setBusy(true)
+    try {
+      const { error: updateError } = await supabase.auth.updateUser({
+        password,
+        data: { combat_invite_token: null },
+      })
+      if (updateError) throw updateError
+      const updatedProfile = await refreshProfile(session.user.id)
+      if (!updatedProfile) throw new Error('Não foi possível carregar seu perfil de aluno.')
+      navigate(getRoleHome(updatedProfile.role), { replace: true })
+    } catch (inviteError) {
+      setError(errorMessage(inviteError))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <AuthFrame>
+      <h1 className="auth-title">Ative seu acesso</h1>
+      {expiredLink ? (
+        <>
+          <p className="auth-description">
+            Este link já foi usado ou expirou. Seu convite foi confirmado; peça um novo link de senha para continuar.
+          </p>
+          <p className="form-error" role="alert">
+            Na tela de login, informe o e-mail do aluno e selecione “Esqueci minha senha”. Enviaremos um link novo para definir a senha.
+          </p>
+        </>
+      ) : (
+        <p className="auth-description">
+          {session && profile
+            ? `Defina uma senha para continuar como aluno de ${profile.nome}.`
+            : profileError ?? 'Abra o link de convite enviado pelo seu CT para continuar.'}
+        </p>
+      )}
+      {session && profile ? (
+        <form className="auth-form" onSubmit={(event) => void handleSubmit(event)}>
+          <label className="field-label" htmlFor="invite-password">Nova senha</label>
+          <input
+            autoComplete="new-password"
+            className="auth-input"
+            id="invite-password"
+            minLength={8}
+            onChange={(event) => setPassword(event.target.value)}
+            required
+            type="password"
+            value={password}
+          />
+          <label className="field-label" htmlFor="invite-confirm-password">Confirme a senha</label>
+          <input
+            autoComplete="new-password"
+            className="auth-input"
+            id="invite-confirm-password"
+            minLength={8}
+            onChange={(event) => setConfirmPassword(event.target.value)}
+            required
+            type="password"
+            value={confirmPassword}
+          />
+          {error && <p className="form-error" role="alert">{error}</p>}
+          <button className="primary-button auth-submit" disabled={busy} type="submit">
+            {busy ? 'Salvando…' : 'Ativar acesso'}
+          </button>
+        </form>
+      ) : (
+        <p className="auth-switch">
+          <Link to="/login">Ir para o login e pedir um novo link</Link>
+        </p>
+      )}
     </AuthFrame>
   )
 }

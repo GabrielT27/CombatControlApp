@@ -1,0 +1,501 @@
+.admin-content-settings-page {
+  display: grid;
+  gap: 18px;
+  color: #eee;
+}
+
+.content-settings-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.content-settings-heading > svg {
+  color: #ed0f0f;
+}
+
+.content-settings-heading h2 {
+  margin: 0;
+  color: #f5f5f5;
+  font-size: clamp(22px, 2.4vw, 29px);
+  font-weight: 850;
+  letter-spacing: -0.045em;
+}
+
+.content-settings-heading > div > p:last-child {
+  margin: 7px 0 0;
+  color: #8d8d8d;
+  font-size: 11px;
+}
+
+.content-settings-kicker {
+  margin: 0 0 7px;
+  color: #ed0f0f;
+  font-size: 8px;
+  font-weight: 850;
+  letter-spacing: 0.16em;
+}
+
+.content-primary-button,
+.content-secondary-button {
+  display: inline-flex;
+  min-height: 35px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 11px;
+  color: #fff;
+  background: #ed0f0f;
+  border: 1px solid #ed0f0f;
+  border-radius: 7px;
+  font-size: 9px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.content-primary-button:hover:not(:disabled) {
+  background: #cf0d0d;
+}
+
+.content-primary-button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.content-secondary-button {
+  color: #c8c8c8;
+  background: #222;
+  border-color: #363636;
+}
+
+.content-secondary-button:hover {
+  color: #fff;
+  border-color: #555;
+}
+
+.content-alert,
+.content-notice,
+.content-permission-note {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  padding: 10px 12px;
+  color: #ffb9b9;
+  background: #311a1a;
+  border: 1px solid #582828;
+  border-radius: 8px;
+  font-size: 9px;
+}
+
+.content-notice {
+  color: #a4ead0;
+  background: #14251f;
+  border-color: #244b3b;
+}
+
+.content-permission-note {
+  color: #dfc58e;
+  background: #282317;
+  border-color: #4a3e21;
+}
+
+.content-empty {
+  display: grid;
+  min-height: 150px;
+  align-content: center;
+  justify-items: center;
+  gap: 8px;
+  padding: 20px;
+  color: #777;
+  background: #1a1a1a;
+  border: 1px solid #2c2c2c;
+  border-radius: 10px;
+  text-align: center;
+}
+
+.content-empty > svg {
+  color: #ed0f0f;
+}
+
+.content-empty strong {
+  color: #ddd;
+  font-size: 11px;
+}
+
+.content-empty > span {
+  max-width: 290px;
+  font-size: 9px;
+}
+
+.announcement-list {
+  display: grid;
+  gap: 10px;
+}
+
+.announcement-card {
+  display: flex;
+  min-width: 0;
+  gap: 14px;
+  padding: 14px;
+  background: #1a1a1a;
+  border: 1px solid #2c2c2c;
+  border-radius: 10px;
+}
+
+.announcement-card > img {
+  width: 112px;
+  height: 100px;
+  flex: 0 0 auto;
+  object-fit: cover;
+  background: #252525;
+  border-radius: 6px;
+}
+
+.announcement-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.announcement-badges {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.announcement-pinned {
+  padding: 3px 5px;
+  color: #efb74f;
+  background: rgb(239 183 79 / 10%);
+  border-radius: 4px;
+  font-size: 7px;
+  font-weight: 850;
+}
+
+.announcement-badges time,
+.announcement-copy > small {
+  color: #787878;
+  font-size: 8px;
+}
+
+.announcement-copy h3 {
+  margin: 8px 0 5px;
+  color: #eee;
+  font-size: 12px;
+}
+
+.announcement-copy p {
+  margin: 0 0 7px;
+  color: #999;
+  font-size: 9px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+
+.announcement-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 5px;
+}
+
+.announcement-actions button,
+.content-modal > header > button {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  color: #aaa;
+  background: #252525;
+  border: 1px solid #383838;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.announcement-actions button:hover {
+  color: #fff;
+  border-color: #ed0f0f;
+}
+
+.announcement-actions button:last-child:hover {
+  color: #ff9696;
+  border-color: #8b3232;
+}
+
+.ct-settings-card {
+  padding: 17px;
+  background: #1a1a1a;
+  border: 1px solid #2c2c2c;
+  border-radius: 10px;
+}
+
+.ct-settings-card > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 15px;
+}
+
+.ct-settings-card > header > svg {
+  color: #888;
+}
+
+.ct-settings-card > header h3 {
+  margin: 0;
+  color: #e8e8e8;
+  font-size: 13px;
+}
+
+.ct-settings-card > header .content-settings-kicker {
+  margin-bottom: 5px;
+}
+
+.ct-settings-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.ct-settings-grid > label,
+.content-modal form > label {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  color: #aaa;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.ct-settings-grid input,
+.ct-settings-grid textarea,
+.content-modal input,
+.content-modal textarea {
+  width: 100%;
+  min-height: 36px;
+  padding: 8px 9px;
+  color: #e7e7e7;
+  background: #222;
+  border: 1px solid #3a3a3a;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 9px;
+}
+
+.ct-settings-grid input:disabled,
+.ct-settings-grid textarea:disabled {
+  color: #777;
+  opacity: 0.8;
+}
+
+.ct-settings-grid textarea,
+.content-modal textarea {
+  min-height: 82px;
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.ct-settings-grid label small {
+  margin-top: -3px;
+  color: #777;
+  font-size: 8px;
+  font-weight: 400;
+}
+
+.ct-settings-grid .ct-settings-rules {
+  grid-column: span 2;
+}
+
+.ct-settings-rules textarea {
+  color: #b7d9bb;
+  font-family: Consolas, monospace;
+}
+
+.ct-settings-card > footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 13px;
+}
+
+.teacher-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.teacher-list li {
+  display: flex;
+  min-height: 47px;
+  align-items: center;
+  gap: 9px;
+  border-top: 1px solid #292929;
+}
+
+.teacher-avatar {
+  display: grid;
+  width: 29px;
+  height: 29px;
+  flex: 0 0 auto;
+  place-items: center;
+  color: #eee;
+  background: #343434;
+  border-radius: 50%;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.teacher-list li strong {
+  flex: 1;
+  color: #ddd;
+  font-size: 9px;
+}
+
+.teacher-role {
+  padding: 4px 6px;
+  color: #8b9cff;
+  background: rgb(139 156 255 / 9%);
+  border-radius: 4px;
+  font-size: 7px;
+  font-weight: 750;
+}
+
+.teacher-role.role-dono {
+  color: #f0bf5b;
+  background: rgb(240 191 91 / 9%);
+}
+
+.teacher-list li > small {
+  color: #777;
+  font-size: 8px;
+}
+
+.content-list-empty {
+  margin: 0;
+  padding: 14px 0 2px;
+  color: #818181;
+  font-size: 9px;
+}
+
+.content-modal-backdrop {
+  position: fixed;
+  z-index: 50;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgb(0 0 0 / 74%);
+}
+
+.content-modal {
+  width: min(100%, 490px);
+  max-height: min(90vh, 760px);
+  overflow: auto;
+  padding: 19px;
+  color: #eee;
+  background: #1a1a1a;
+  border: 1px solid #383838;
+  border-radius: 12px;
+  box-shadow: 0 25px 80px rgb(0 0 0 / 45%);
+}
+
+.content-modal > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 15px;
+}
+
+.content-modal > header h3 {
+  margin: 0;
+  color: #f3f3f3;
+  font-size: 17px;
+}
+
+.content-modal form {
+  display: grid;
+  gap: 12px;
+}
+
+.content-checkbox {
+  display: flex !important;
+  align-items: center;
+}
+
+.content-checkbox input {
+  width: auto;
+  min-height: auto;
+  accent-color: #ed0f0f;
+}
+
+.content-modal form footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.teacher-invite-help {
+  margin: 0;
+  color: #858585;
+  font-size: 9px;
+  line-height: 1.5;
+}
+
+.teacher-invite-result {
+  display: grid;
+  gap: 10px;
+}
+
+.teacher-invite-result .content-notice {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.teacher-invite-result textarea {
+  min-height: 80px;
+  overflow-wrap: anywhere;
+}
+
+.teacher-invite-result .content-primary-button {
+  justify-self: start;
+}
+
+@media (max-width: 700px) {
+  .announcement-card {
+    flex-wrap: wrap;
+  }
+
+  .announcement-card > img {
+    width: 78px;
+    height: 78px;
+  }
+
+  .announcement-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+
+@media (max-width: 520px) {
+  .content-settings-heading {
+    align-items: flex-start;
+  }
+
+  .ct-settings-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .ct-settings-grid .ct-settings-rules {
+    grid-column: auto;
+  }
+
+  .ct-settings-card > header {
+    align-items: flex-start;
+  }
+
+  .teacher-list li > small {
+    display: none;
+  }
+}

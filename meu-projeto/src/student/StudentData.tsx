@@ -44,13 +44,14 @@ export type StudentRecord = Pick<
 
 type StudentDataValue = {
   student: StudentRecord | null
-  ct: Pick<CTrow, 'id' | 'nome' | 'modalidades_ativas' | 'regras_graduacao'> | null
+  ct: Pick<CTrow, 'id' | 'nome' | 'modalidades_ativas' | 'regras_graduacao' | 'logo_url'> | null
   attendance: Presenca[]
   classes: Turma[]
   announcements: Comunicado[]
   graduations: Graduacao[]
   fees: Mensalidade[]
   workouts: Treino[]
+  warnings: string[]
   loading: boolean
   error: string | null
   reload: () => Promise<void>
@@ -67,6 +68,7 @@ const emptyData: StudentDataPayload = {
   graduations: [],
   fees: [],
   workouts: [],
+  warnings: [],
 }
 
 const StudentDataContext = createContext<StudentDataValue | null>(null)
@@ -117,8 +119,16 @@ export function StudentDataProvider({ children }: { children: ReactNode }) {
         )
       }
 
+      const { data: ct, error: ctError } = await supabase
+        .from('cts')
+        .select('id, nome, modalidades_ativas, regras_graduacao, logo_url')
+        .eq('id', ctId)
+        .maybeSingle()
+
+      if (ctError) throw ctError
+      if (!ct) throw new Error('O CT associado ao seu perfil não foi encontrado.')
+
       const [
-        ctResult,
         attendanceResult,
         classesResult,
         announcementsResult,
@@ -126,11 +136,6 @@ export function StudentDataProvider({ children }: { children: ReactNode }) {
         feesResult,
         workoutsResult,
       ] = await Promise.all([
-        supabase
-          .from('cts')
-          .select('id, nome, modalidades_ativas, regras_graduacao')
-          .eq('id', ctId)
-          .maybeSingle(),
         supabase
           .from('presencas')
           .select('*')
@@ -168,29 +173,25 @@ export function StudentDataProvider({ children }: { children: ReactNode }) {
           .order('data_treino', { ascending: false }),
       ])
 
-      const queryError = [
-        ctResult.error,
-        attendanceResult.error,
-        classesResult.error,
-        announcementsResult.error,
-        graduationsResult.error,
-        feesResult.error,
-        workoutsResult.error,
-      ].find(Boolean)
-
-      if (queryError) throw queryError
-      if (!ctResult.data) throw new Error('O CT associado ao seu perfil não foi encontrado.')
+      const warnings: string[] = []
+      if (attendanceResult.error) warnings.push(`Presenças: ${attendanceResult.error.message}`)
+      if (classesResult.error) warnings.push(`Turmas: ${classesResult.error.message}`)
+      if (announcementsResult.error) warnings.push(`Comunicados: ${announcementsResult.error.message}`)
+      if (graduationsResult.error) warnings.push(`Graduações: ${graduationsResult.error.message}`)
+      if (feesResult.error) warnings.push(`Mensalidades: ${feesResult.error.message}`)
+      if (workoutsResult.error) warnings.push(`Treinos: ${workoutsResult.error.message}`)
 
       if (mounted.current) {
         setData({
           student,
-          ct: ctResult.data,
+          ct,
           attendance: attendanceResult.data ?? [],
           classes: classesResult.data ?? [],
           announcements: announcementsResult.data ?? [],
           graduations: graduationsResult.data ?? [],
           fees: feesResult.data ?? [],
           workouts: workoutsResult.data ?? [],
+          warnings,
         })
       }
     } catch (loadError) {

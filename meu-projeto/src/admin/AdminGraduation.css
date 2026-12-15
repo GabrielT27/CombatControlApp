@@ -1,0 +1,435 @@
+.admin-graduation-page {
+  display: grid;
+  gap: 18px;
+  color: #eee;
+}
+
+.graduation-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 15px;
+}
+
+.graduation-heading h2 {
+  margin: 0;
+  color: #f6f6f6;
+  font-size: clamp(22px, 2.4vw, 29px);
+  font-weight: 850;
+  letter-spacing: -0.045em;
+}
+
+.graduation-heading > div:first-child > p:last-child {
+  margin: 7px 0 0;
+  color: #8d8d8d;
+  font-size: 11px;
+}
+
+.graduation-kicker {
+  margin: 0 0 8px;
+  color: #ed0f0f;
+  font-size: 8px;
+  font-weight: 850;
+  letter-spacing: 0.16em;
+}
+
+.graduation-heading-count {
+  display: grid;
+  grid-template-columns: 24px auto;
+  align-items: center;
+  column-gap: 5px;
+  padding: 11px 13px;
+  background: #1a1a1a;
+  border: 1px solid #2e2e2e;
+  border-radius: 9px;
+}
+
+.graduation-heading-count svg {
+  grid-row: span 2;
+  color: #10b981;
+}
+
+.graduation-heading-count strong {
+  color: #f4f4f4;
+  font-size: 14px;
+}
+
+.graduation-heading-count span {
+  color: #848484;
+  font-size: 8px;
+}
+
+.graduation-alert,
+.graduation-notice {
+  padding: 10px 12px;
+  color: #ffb9b9;
+  background: #311a1a;
+  border: 1px solid #582828;
+  border-radius: 8px;
+  font-size: 10px;
+}
+
+.graduation-notice {
+  color: #a4ead0;
+  background: #14251f;
+  border-color: #244b3b;
+}
+
+.graduation-criteria {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  background: #1a1a1a;
+  border: 1px solid #2c2c2c;
+  border-radius: 9px;
+}
+
+.graduation-criteria strong {
+  width: 100%;
+  color: #ddd;
+  font-size: 10px;
+}
+
+.graduation-criteria > span {
+  padding: 5px 7px;
+  color: #a9a9a9;
+  background: #242424;
+  border: 1px solid #333;
+  border-radius: 5px;
+  font-size: 8px;
+}
+
+.graduation-criteria small {
+  width: 100%;
+  color: #717171;
+  font-size: 8px;
+}
+
+.graduation-toolbar {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.graduation-toolbar > label:not(.graduation-search) {
+  display: grid;
+  gap: 5px;
+  color: #888;
+  font-size: 8px;
+}
+
+.graduation-toolbar select,
+.graduation-form-grid input,
+.graduation-form-grid select {
+  min-height: 34px;
+  padding: 7px 9px;
+  color: #ddd;
+  background: #1c1c1c;
+  border: 1px solid #333;
+  border-radius: 6px;
+  font-size: 9px;
+}
+
+.graduation-search {
+  display: flex;
+  min-width: 190px;
+  min-height: 34px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 9px;
+  color: #777;
+  background: #1c1c1c;
+  border: 1px solid #333;
+  border-radius: 6px;
+}
+
+.graduation-search input {
+  width: 100%;
+  color: #ddd;
+  background: transparent;
+  border: 0;
+  outline: 0;
+  font-size: 9px;
+}
+
+.graduation-icon-button {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  color: #aaa;
+  background: #1c1c1c;
+  border: 1px solid #333;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.graduation-icon-button:hover {
+  color: #fff;
+  border-color: #555;
+}
+
+.graduation-empty {
+  display: grid;
+  min-height: 145px;
+  align-content: center;
+  justify-items: center;
+  gap: 8px;
+  padding: 20px;
+  color: #777;
+  background: #1a1a1a;
+  border: 1px solid #2c2c2c;
+  border-radius: 9px;
+  text-align: center;
+}
+
+.graduation-empty svg {
+  color: #ed0f0f;
+}
+
+.graduation-empty strong {
+  color: #ddd;
+  font-size: 11px;
+}
+
+.graduation-empty span {
+  font-size: 9px;
+}
+
+.graduation-table-wrap {
+  overflow: auto;
+  background: #1a1a1a;
+  border: 1px solid #2c2c2c;
+  border-radius: 9px;
+}
+
+.graduation-table {
+  width: 100%;
+  min-width: 780px;
+  border-collapse: collapse;
+}
+
+.graduation-table th,
+.graduation-table td {
+  padding: 11px 12px;
+  border-bottom: 1px solid #292929;
+  text-align: left;
+  font-size: 9px;
+}
+
+.graduation-table th {
+  color: #858585;
+  background: #1d1d1d;
+  font-size: 8px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.graduation-table td {
+  color: #c4c4c4;
+}
+
+.graduation-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.graduation-table td strong {
+  color: #eee;
+  font-size: 9px;
+}
+
+.graduation-table td small {
+  display: block;
+  margin-top: 4px;
+  color: #787878;
+  font-size: 8px;
+}
+
+.graduation-table input[type='checkbox'] {
+  accent-color: #ed0f0f;
+}
+
+.graduation-checklist-badge {
+  display: inline-flex;
+  padding: 4px 6px;
+  color: #efc06e;
+  background: rgb(239 192 110 / 9%);
+  border-radius: 4px;
+  font-size: 7px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.graduation-checklist-badge.is-ready {
+  color: #10b981;
+  background: rgb(16 185 129 / 9%);
+}
+
+.graduation-promotion-form,
+.graduation-history {
+  padding: 15px;
+  background: #1a1a1a;
+  border: 1px solid #2c2c2c;
+  border-radius: 9px;
+}
+
+.graduation-promotion-form > header,
+.graduation-history > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 13px;
+}
+
+.graduation-promotion-form > header div {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #e8e8e8;
+  font-size: 10px;
+}
+
+.graduation-promotion-form > header svg {
+  color: #ed0f0f;
+}
+
+.graduation-promotion-form > header > span {
+  color: #888;
+  font-size: 8px;
+}
+
+.graduation-form-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.graduation-form-grid label {
+  display: grid;
+  gap: 5px;
+  color: #8e8e8e;
+  font-size: 8px;
+}
+
+.graduation-promotion-form footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 11px;
+}
+
+.graduation-submit {
+  min-height: 34px;
+  padding: 0 12px;
+  color: #fff;
+  background: #ed0f0f;
+  border: 0;
+  border-radius: 6px;
+  font-size: 9px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.graduation-submit:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.graduation-history > header {
+  margin: 0;
+}
+
+.graduation-history > header div {
+  display: grid;
+  gap: 0;
+}
+
+.graduation-history > header h3 {
+  margin: 0;
+  color: #e5e5e5;
+  font-size: 12px;
+}
+
+.graduation-history > header > svg {
+  color: #777;
+}
+
+.graduation-history > p {
+  margin: 14px 0 2px;
+  color: #7d7d7d;
+  font-size: 9px;
+}
+
+.graduation-history ul {
+  display: grid;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.graduation-history li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 0;
+  border-top: 1px solid #292929;
+}
+
+.graduation-history-icon {
+  display: grid;
+  width: 29px;
+  height: 29px;
+  flex: 0 0 auto;
+  place-items: center;
+  color: #f3bb5c;
+  background: rgb(243 187 92 / 9%);
+  border-radius: 7px;
+}
+
+.graduation-history li > span:nth-child(2) {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 3px;
+}
+
+.graduation-history li strong {
+  color: #ddd;
+  font-size: 9px;
+}
+
+.graduation-history li small,
+.graduation-history time {
+  color: #777;
+  font-size: 8px;
+}
+
+@media (max-width: 850px) {
+  .graduation-form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 650px) {
+  .graduation-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .graduation-toolbar {
+    align-items: stretch;
+    flex-wrap: wrap;
+  }
+
+  .graduation-search {
+    flex: 1 1 100%;
+  }
+}
+
+@media (max-width: 420px) {
+  .graduation-form-grid {
+    grid-template-columns: 1fr;
+  }
+}
