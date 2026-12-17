@@ -253,6 +253,7 @@ export function AdminTotemPage() {
                 resetCamera()
                 setFacialEnabled(false)
               } else {
+                resetCamera()
                 setFacialAcknowledged(false)
                 setConfirmFacialMode(true)
               }
@@ -277,49 +278,49 @@ export function AdminTotemPage() {
               <p>{cameraReady ? 'Câmera ativa. Posicione um aluno por vez no enquadramento.' : 'Conectando à câmera…'}</p>
             </>
           )}
-          {confirmFacialMode && (
-            <div className="totem-consent-backdrop" onMouseDown={(event) => {
-              if (event.target === event.currentTarget) setConfirmFacialMode(false)
-            }}>
-              <section
-                aria-labelledby="totem-consent-title"
-                aria-modal="true"
-                className="totem-consent-dialog"
-                role="dialog"
-              >
-                <h3 id="totem-consent-title">Antes de ativar o reconhecimento facial</h3>
-                <p>
-                  A câmera processa a imagem localmente. O sistema só deve comparar alunos com
-                  consentimento biométrico específico previamente registrado; os demais podem usar o
-                  check-in manual. O vídeo bruto não é enviado para servidores externos.
-                </p>
-                <label>
-                  <input
-                    autoFocus
-                    checked={facialAcknowledged}
-                    onChange={(event) => setFacialAcknowledged(event.target.checked)}
-                    type="checkbox"
-                  />
-                  Confirmo que os alunos reconhecidos possuem consentimento biométrico registrado e que
-                  informarei a alternativa de check-in manual.
-                </label>
-                <footer>
-                  <button onClick={() => setConfirmFacialMode(false)} type="button">Cancelar</button>
-                  <button
-                    disabled={!facialAcknowledged}
-                    onClick={() => {
-                      setConfirmFacialMode(false)
-                      setFacialEnabled(true)
-                    }}
-                    type="button"
-                  >
-                    Confirmar e ativar câmera
-                  </button>
-                </footer>
-              </section>
-            </div>
-          )}
         </section>
+      )}
+      {confirmFacialMode && (
+        <div className="totem-consent-backdrop" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setConfirmFacialMode(false)
+        }}>
+          <section
+            aria-labelledby="totem-consent-title"
+            aria-modal="true"
+            className="totem-consent-dialog"
+            role="dialog"
+          >
+            <h3 id="totem-consent-title">Antes de ativar o reconhecimento facial</h3>
+            <p>
+              A câmera processa a imagem localmente. O sistema só deve comparar alunos com
+              consentimento biométrico específico previamente registrado; os demais podem usar o
+              check-in manual. O vídeo bruto não é enviado para servidores externos.
+            </p>
+            <label>
+              <input
+                autoFocus
+                checked={facialAcknowledged}
+                onChange={(event) => setFacialAcknowledged(event.target.checked)}
+                type="checkbox"
+              />
+              Confirmo que os alunos reconhecidos possuem consentimento biométrico registrado e que
+              informarei a alternativa de check-in manual.
+            </label>
+            <footer>
+              <button onClick={() => setConfirmFacialMode(false)} type="button">Cancelar</button>
+              <button
+                disabled={!facialAcknowledged}
+                onClick={() => {
+                  setConfirmFacialMode(false)
+                  setFacialEnabled(true)
+                }}
+                type="button"
+              >
+                Confirmar e ativar câmera
+              </button>
+            </footer>
+          </section>
+        </div>
       )}
       {error && <div className="totem-alert" role="alert">{error}</div>}
       {notice && <div className={`totem-${noticeTone}`} role="status">{noticeTone === 'success' ? <Check size={14} /> : <ShieldAlert size={14} />}{notice}{weeklyProgress && <strong>{weeklyProgress}</strong>}</div>}

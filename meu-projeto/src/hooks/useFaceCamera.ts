@@ -14,6 +14,12 @@ export function useFaceCamera(enabled: boolean) {
 
     async function startCamera() {
       try {
+        if (!window.isSecureContext) {
+          throw new Error('A câmera exige uma conexão segura (HTTPS) ou acesso local em localhost.')
+        }
+        if (!navigator.mediaDevices?.getUserMedia) {
+          throw new Error('Este navegador não oferece suporte ao acesso à câmera.')
+        }
         stream = await navigator.mediaDevices.getUserMedia({
           audio: false,
           video: { facingMode: 'user' },
@@ -28,9 +34,19 @@ export function useFaceCamera(enabled: boolean) {
         if (active) setReady(true)
       } catch (cameraError) {
         if (active) {
-          setError(cameraError instanceof Error
-            ? cameraError.message
-            : 'Não foi possível acessar a câmera.')
+          if (cameraError instanceof Error && cameraError.message.startsWith('A câmera exige')) {
+            setError(cameraError.message)
+          } else if (cameraError instanceof Error && cameraError.message.startsWith('Este navegador')) {
+            setError(cameraError.message)
+          } else if (cameraError instanceof DOMException && cameraError.name === 'NotAllowedError') {
+            setError('A permissão da câmera foi negada. Autorize o acesso nas configurações do navegador e tente novamente.')
+          } else if (cameraError instanceof DOMException && cameraError.name === 'NotFoundError') {
+            setError('Nenhuma câmera foi encontrada neste dispositivo.')
+          } else if (cameraError instanceof DOMException && cameraError.name === 'NotReadableError') {
+            setError('A câmera está em uso por outro aplicativo. Feche-o e tente novamente.')
+          } else {
+            setError('Não foi possível iniciar a câmera. Verifique a permissão e tente novamente.')
+          }
         }
       }
     }

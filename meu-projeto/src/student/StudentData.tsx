@@ -38,6 +38,7 @@ export type StudentRecord = Pick<
   | 'plano_nome'
   | 'frequencia_semanal_meta'
   | 'status'
+  | 'avatar_url'
   | 'consentimento_biometria'
   | 'consentimento_biometria_em'
   | 'consentimento_imagem'
@@ -69,6 +70,7 @@ type StudentDataValue = {
   loading: boolean
   error: string | null
   reload: () => Promise<void>
+  updateStudentAvatar: (avatarUrl: string) => void
 }
 
 type StudentDataPayload = Omit<StudentDataValue, 'loading' | 'error' | 'reload'>
@@ -120,7 +122,7 @@ export function StudentDataProvider({ children }: { children: ReactNode }) {
       const { data: student, error: studentError } = await supabase
         .from('alunos')
         .select(
-          'id, ct_id, user_id, nome, telefone, data_nascimento, categoria_idade, modalidade, graduacao_atual, graus_atuais, data_ultima_graduacao, plano_nome, frequencia_semanal_meta, status, consentimento_biometria, consentimento_biometria_em, consentimento_imagem, termo_aptidao_fisica, created_at',
+          'id, ct_id, user_id, nome, telefone, data_nascimento, categoria_idade, modalidade, graduacao_atual, graus_atuais, data_ultima_graduacao, plano_nome, frequencia_semanal_meta, status, avatar_url, consentimento_biometria, consentimento_biometria_em, consentimento_imagem, termo_aptidao_fisica, created_at',
         )
         .eq('ct_id', ctId)
         .eq('user_id', userId)
@@ -230,13 +232,19 @@ export function StudentDataProvider({ children }: { children: ReactNode }) {
     }
   }, [session?.user.id, profile?.ct_id])
 
+  const updateStudentAvatar = useCallback((avatarUrl: string) => {
+    setData((current) => current.student
+      ? { ...current, student: { ...current.student, avatar_url: avatarUrl } }
+      : current)
+  }, [])
+
   useEffect(() => {
     void reload()
   }, [reload])
 
   const value = useMemo(
-    () => ({ ...data, loading, error, reload }),
-    [data, loading, error, reload],
+    () => ({ ...data, loading, error, reload, updateStudentAvatar }),
+    [data, loading, error, reload, updateStudentAvatar],
   )
 
   return (

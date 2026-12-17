@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import {
   ArrowRight,
   Bell,
@@ -18,6 +18,7 @@ import {
   Timer,
   Trophy,
   UserRound,
+  X,
 } from 'lucide-react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
@@ -156,14 +157,87 @@ export function StudentShell() {
 
 function StudentIdentity() {
   const { profile } = useAuth()
-  const { student } = useStudentData()
+  const { student, updateStudentAvatar } = useStudentData()
   const [notice, setNotice] = useState(false)
+  const [profileOpen, setProfileOpen] = useState(false)
+  const [selectedAvatar, setSelectedAvatar] = useState<File | null>(null)
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null)
+  const [avatarError, setAvatarError] = useState<string | null>(null)
+  const [avatarNotice, setAvatarNotice] = useState<string | null>(null)
+  const [savingAvatar, setSavingAvatar] = useState(false)
+  const fileInput = useRef<HTMLInputElement | null>(null)
 
-  if (!student) return null
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl)
+    }
+  }, [previewUrl])
+
+  if (!student || !profile) return null
+
+  function chooseAvatar(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0]
+    if (!file) return
+    setAvatarError(null)
+    setAvatarNotice(null)
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+      setAvatarError('Selecione uma imagem PNG, JPEG ou WebP.')
+      event.currentTarget.value = ''
+      return
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setAvatarError('A imagem deve ter no máximo 5 MB.')
+      event.currentTarget.value = ''
+      return
+    }
+    setSelectedAvatar(file)
+    setPreviewUrl(URL.createObjectURL(file))
+  }
+
+  async function saveAvatar() {
+    if (!selectedAvatar) {
+      setAvatarError('Escolha uma imagem antes de salvar.')
+      return
+    }
+    setSavingAvatar(true)
+    setAvatarError(null)
+    setAvatarNotice(null)
+    try {
+      const extension = selectedAvatar.type === 'image/png' ? 'png'
+        : selectedAvatar.type === 'image/webp' ? 'webp' : 'jpg'
+      const objectPath = `${profile.id}/${crypto.randomUUID()}.${extension}`
+      const { error: uploadError } = await supabase.storage
+        .from('student-avatars')
+        .upload(objectPath, selectedAvatar, {
+          cacheControl: '3600',
+          contentType: selectedAvatar.type,
+          upsert: false,
+        })
+      if (uploadError) throw uploadError
+      const { data: { publicUrl } } = supabase.storage.from('student-avatars').getPublicUrl(objectPath)
+      const { error: updateError } = await supabase.rpc('update_my_student_avatar', {
+        p_avatar_url: publicUrl,
+      })
+      if (updateError) throw updateError
+      updateStudentAvatar(publicUrl)
+      setSelectedAvatar(null)
+      setPreviewUrl(null)
+      if (fileInput.current) fileInput.current.value = ''
+      setAvatarNotice('Foto de perfil atualizada.')
+    } catch (saveError) {
+      setAvatarError(saveError instanceof Error ? saveError.message : 'Não foi possível salvar a foto.')
+    } finally {
+      setSavingAvatar(false)
+    }
+  }
 
   return (
     <div className="student-identity">
-      <div className="student-avatar">{initials(student.nome || profile?.nome || 'Atleta')}</div>
+      <div className="student-avatar">
+        {student.avatar_url
+          ? <img alt="" src={student.avatar_url} />
+          : initials(student.nome || profile.nome || 'Atleta')}
+      </div>
       <div className="student-identity-copy">
         <span className="identity-name">{student.nome}</span>
         <span>{student.modalidade} · {student.graduacao_atual}</span>
@@ -176,13 +250,64 @@ function StudentIdentity() {
       >
         <Bell size={17} />
       </button>
-      <NavLink aria-label="Abrir perfil e configurações" className="icon-button" to="/aluno/perfil">
+      <button
+        aria-label="Alterar foto de perfil"
+        className="icon-button"
+        onClick={() => {
+          setProfileOpen(true)
+          setAvatarError(null)
+          setAvatarNotice(null)
+        }}
+        title="Alterar foto de perfil"
+        type="button"
+      >
         <Settings size={17} />
-      </NavLink>
+      </button>
       {notice && (
         <span className="notice-hint" role="status">
           Você está em dia com os avisos do seu CT.
         </span>
+      )}
+      {profileOpen && (
+        <div
+          className="student-profile-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setProfileOpen(false)
+          }}
+        >
+          <section aria-labelledby="student-photo-title" aria-modal="true" className="student-profile-dialog" role="dialog">
+            <header>
+              <div><p className="eyebrow">Sua conta</p><h2 id="student-photo-title">Foto de perfil</h2></div>
+              <button aria-label="Fechar" className="icon-button" onClick={() => setProfileOpen(false)} type="button">
+                <X size={17} />
+              </button>
+            </header>
+            <div className="student-profile-preview">
+              {previewUrl || student.avatar_url
+                ? <img alt="Pré-visualização da foto de perfil" src={previewUrl ?? student.avatar_url ?? ''} />
+                : <span>{initials(student.nome || profile.nome || 'Atleta')}</span>}
+            </div>
+            <p className="student-profile-name">{student.nome}</p>
+            <label className="student-photo-picker">
+              Selecionar imagem
+              <input
+                accept="image/png,image/jpeg,image/webp"
+                onChange={chooseAvatar}
+                ref={fileInput}
+                type="file"
+              />
+            </label>
+            <p className="student-photo-help">PNG, JPEG ou WebP · até 5 MB</p>
+            {avatarError && <p className="student-profile-error" role="alert">{avatarError}</p>}
+            {avatarNotice && <p className="student-profile-success" role="status">{avatarNotice}</p>}
+            <footer>
+              <button className="text-button" onClick={() => setProfileOpen(false)} type="button">Fechar</button>
+              <button className="primary-button" disabled={!selectedAvatar || savingAvatar} onClick={() => void saveAvatar()} type="button">
+                {savingAvatar ? 'Salvando…' : 'Salvar foto'}
+              </button>
+            </footer>
+          </section>
+        </div>
       )}
     </div>
   )
@@ -770,11 +895,8 @@ function StudentAnnouncementsPage() {
 
 function StudentProfilePage() {
   const { profile, signOut } = useAuth()
-  const { student, ct, graduations, fees, attendance, reload } = useStudentData()
+  const { student, ct, graduations, fees, attendance } = useStudentData()
   const [financeTab, setFinanceTab] = useState<'mensalidade' | 'faturas' | 'planos'>('mensalidade')
-  const [revokingBiometric, setRevokingBiometric] = useState(false)
-  const [profileError, setProfileError] = useState<string | null>(null)
-  const [profileNotice, setProfileNotice] = useState<string | null>(null)
   if (!student || !profile) return null
 
   const paidFees = fees.filter((fee) => fee.status === 'pago')
@@ -783,25 +905,6 @@ function StudentProfilePage() {
     : financeTab === 'faturas'
       ? fees
       : fees.filter((fee) => fee.status === 'pendente' || fee.status === 'atrasado')
-
-  async function revokeBiometric() {
-    if (!window.confirm('Revogar o consentimento e excluir seu vetor facial salvo?')) return
-    setRevokingBiometric(true)
-    setProfileError(null)
-    setProfileNotice(null)
-    try {
-      const { error } = await supabase.rpc('revoke_my_biometric')
-      if (error) throw error
-      await reload()
-      setProfileNotice('Consentimento biométrico revogado e vetor facial removido.')
-    } catch (revokeError) {
-      setProfileError(revokeError instanceof Error
-        ? revokeError.message
-        : 'Não foi possível revogar o consentimento biométrico.')
-    } finally {
-      setRevokingBiometric(false)
-    }
-  }
 
   return (
     <div className="student-page profile-page">
@@ -812,7 +915,11 @@ function StudentProfilePage() {
       </PageHeader>
 
       <section className="panel profile-hero">
-        <div className="profile-avatar">{initials(student.nome || profile.nome)}</div>
+        <div className="profile-avatar">
+          {student.avatar_url
+            ? <img alt="" src={student.avatar_url} />
+            : initials(student.nome || profile.nome)}
+        </div>
         <div className="profile-identity">
           <h2>{student.nome}</h2>
           <p>Atleta · {student.modalidade}</p>
@@ -929,22 +1036,10 @@ function StudentProfilePage() {
         </div>
         <p>
           Biometria facial: {student.consentimento_biometria ? 'consentimento ativo' : 'não autorizada'}.
-          {' '}A câmera processa o vídeo localmente; o vetor pode ser excluído e a autorização revogada abaixo.
+          {' '}A remoção ou alteração do cadastro facial só pode ser feita pela gestão ou administração do CT.
         </p>
         <p>Uso de imagem: {student.consentimento_imagem ? 'autorizado' : 'não autorizado'}.</p>
         <p>Declaração de aptidão física: {student.termo_aptidao_fisica ? 'registrada' : 'não registrada'}.</p>
-        {student.consentimento_biometria ? (
-          <button
-            className="primary-button"
-            disabled={revokingBiometric}
-            onClick={() => void revokeBiometric()}
-            type="button"
-          >
-            {revokingBiometric ? 'Revogando…' : 'Revogar Biometria Facial'}
-          </button>
-        ) : <p>Nenhum consentimento biométrico está ativo na sua conta.</p>}
-        {profileError && <p role="alert">{profileError}</p>}
-        {profileNotice && <p role="status">{profileNotice}</p>}
       </section>
       {ct && (
         <section aria-labelledby="company-details-title" className="profile-section">

@@ -63,6 +63,7 @@ type Aluno = {
   frequencia_semanal_meta: number
   status: 'ativo' | 'inativo' | 'trancado'
   face_embedding: string | null
+  avatar_url: string | null
   consentimento_biometria: boolean
   consentimento_biometria_em: string | null
   consentimento_imagem: boolean
@@ -243,8 +244,8 @@ export interface Database {
         Args: { p_promotions: Json }
         Returns: undefined
       }
-      revoke_my_biometric: {
-        Args: Record<PropertyKey, never>
+      update_my_student_avatar: {
+        Args: { p_avatar_url: string }
         Returns: undefined
       }
       update_ct_subscription: {

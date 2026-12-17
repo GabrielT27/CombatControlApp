@@ -26,7 +26,7 @@ import { useStudentData } from './StudentData'
 
 type Phase = 'work' | 'rest'
 type TimerStatus = 'idle' | 'running' | 'paused' | 'finished'
-type SoundMode = 'muted' | 'gong' | 'voice'
+type SoundMode = 'muted' | 'gong' | 'voice' | 'both'
 type Modality = 'Muay Thai' | 'Kickboxing' | 'Boxe' | 'Jiu-Jitsu' | 'MMA'
 type Level = 'Iniciante' | 'Amador' | 'Avançado'
 type VoiceInterval = 5 | 8 | 10
@@ -79,6 +79,7 @@ type RoundTimerContextValue = {
   setVoiceInterval: (value: VoiceInterval) => void
   applyPreset: (preset: 'sparring' | 'bag' | 'amateur') => void
   start: () => void
+  testAudio: () => void
   pause: () => void
   reset: () => void
   finish: () => void
@@ -100,36 +101,42 @@ const initialTimer: TimerSnapshot = {
   level: 'Amador',
 }
 
-const sequences: Record<Modality, Record<Level, string[]>> = {
-  'Muay Thai': {
-    Iniciante: ['Jab, direto e defesa alta', 'Jab, direto, teep frontal', 'Direto, gancho e saída lateral'],
-    Amador: ['Jab, direto, low kick e saída', 'Cruzado, gancho, joelhada e clinch', 'Teep, direto, cruzado e chute médio'],
-    Avançado: ['Finta de jab, direto, cotovelo e joelhada', 'Bloqueio, cruzado, low kick e clinch', 'Esquiva, gancho, cotovelo giratório e saída'],
-  },
-  Kickboxing: {
-    Iniciante: ['Jab, direto e guarda alta', 'Jab, direto e chute frontal', 'Direto, cruzado e passo para trás'],
-    Amador: ['Jab, direto, low kick e saída', 'Cruzado, gancho, chute médio', 'Jab, direto, joelhada e reposiciona'],
-    Avançado: ['Finta, direto, chute alto e saída', 'Esquiva, cruzado, gancho e low kick', 'Jab, cotovelo, joelhada e chute médio'],
-  },
-  Boxe: {
-    Iniciante: ['Jab, direto e volta à guarda', 'Jab duplo, direto e deslocamento', 'Direto, cruzado e esquiva'],
-    Amador: ['Jab, direto, gancho e sai do eixo', 'Jab duplo, cruzado, direto', 'Esquiva, direto, gancho no corpo'],
-    Avançado: ['Finta de jab, direto, cruzado e pivô', 'Esquiva curta, uppercut, gancho e saída', 'Jab no corpo, direto na cabeça, pivô'],
-  },
-  'Jiu-Jitsu': {
-    Iniciante: ['Postura na guarda, abre e estabiliza', 'Reposição de guarda, joelho por dentro', 'Pegada, raspagem tesoura e estabilização'],
-    Amador: ['Guarda fechada, raspagem e passagem', 'Meia-guarda, underhook, queda e controle', 'Knee cut, estabiliza cem quilos e monta'],
-    Avançado: ['Retenção de guarda, inversão e raspagem', 'Leg drag, controle lateral e transição', 'Single leg X, raspagem e controle das costas'],
-  },
-  MMA: {
-    Iniciante: ['Jab, direto, defesa de queda e saída', 'Direto, chute frontal e reposiciona', 'Jab, cruzado, sprawl e volta à base'],
-    Amador: ['Jab, direto, low kick e sprawl', 'Cruzado, joelhada, clinch e queda', 'Defesa de queda, saída lateral e combinação'],
-    Avançado: ['Finta, direto, chute médio e entrada de queda', 'Cotovelo, joelhada, queda e controle', 'Sprawl, cruzado, clinch e transição de solo'],
-  },
+const techniques: Record<Modality, string[]> = {
+  'Muay Thai': [
+    'Jab', 'Direto', 'Cruzado', 'Uppercut', 'Chute baixo (low kick)',
+    'Chute médio', 'Chute alto', 'Joelhada', 'Cotovelada', 'Push kick (teep)', 'Clinch',
+  ],
+  Kickboxing: [
+    'Jab', 'Direto', 'Cruzado', 'Uppercut', 'Low kick', 'High kick',
+    'Chute frontal', 'Joelhada frontal', 'Joelhada voadora', 'Esquiva',
+  ],
+  Boxe: [
+    'Jab', 'Direto', 'Cruzado', 'Uppercut', 'Esquiva', 'Pêndulo',
+    'Passo atrás', 'Sequência jab-direto',
+  ],
+  'Jiu-Jitsu': [
+    'Double leg', 'Single leg', 'Sprawl', 'Raspagem', 'Passagem de guarda',
+    'Montada', 'Armlock', 'Triângulo',
+  ],
+  MMA: [
+    'Jab', 'Direto', 'Cruzado', 'Low kick', 'Joelhada', 'Double leg',
+    'Single leg', 'Sprawl', 'Raspagem', 'Passagem de guarda', 'Montada',
+    'Armlock', 'Triângulo', 'Ground and pound',
+  ],
 }
 
 const modalities: Modality[] = ['Muay Thai', 'Kickboxing', 'Boxe', 'Jiu-Jitsu', 'MMA']
 const levels: Level[] = ['Iniciante', 'Amador', 'Avançado']
+
+function normalizeModality(value: string): Modality | null {
+  const normalized = value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR')
+  if (normalized.includes('muay')) return 'Muay Thai'
+  if (normalized.includes('kickboxing') || normalized === 'k1' || normalized.includes('k-1')) return 'Kickboxing'
+  if (normalized.includes('boxe') || normalized.includes('boxing')) return 'Boxe'
+  if (normalized.includes('jiu') || normalized.includes('grappling')) return 'Jiu-Jitsu'
+  if (normalized.includes('mma')) return 'MMA'
+  return null
+}
 
 function formatTime(seconds: number) {
   const minutes = Math.floor(seconds / 60)
@@ -138,8 +145,14 @@ function formatTime(seconds: number) {
 }
 
 function randomSequence(modality: Modality, level: Level) {
-  const choices = sequences[modality][level]
-  return choices[Math.floor(Math.random() * choices.length)]
+  const available = [...techniques[modality]]
+  const count = level === 'Iniciante' ? 2 : level === 'Amador' ? 3 : 4
+  const selected: string[] = []
+  while (selected.length < Math.min(count, available.length)) {
+    const index = Math.floor(Math.random() * available.length)
+    selected.push(available.splice(index, 1)[0])
+  }
+  return selected.join(', ')
 }
 
 const RoundTimerContext = createContext<RoundTimerContextValue | null>(null)
@@ -154,14 +167,19 @@ export function RoundTimerProvider({ children }: { children: ReactNode }) {
   const [restSeconds, setRestSeconds] = useState(60)
   const [modality, setModality] = useState<Modality>('Muay Thai')
   const [level, setLevel] = useState<Level>('Amador')
-  const [soundMode, setSoundMode] = useState<SoundMode>('gong')
-  const [sequencesEnabled, setSequencesEnabled] = useState(false)
+  const [soundMode, setSoundMode] = useState<SoundMode>('both')
+  const [sequencesEnabled, setSequencesEnabled] = useState(true)
   const [voiceInterval, setVoiceInterval] = useState<VoiceInterval>(8)
   const [sequenceText, setSequenceText] = useState(() => randomSequence('Muay Thai', 'Amador'))
   const [summary, setSummary] = useState<WorkoutSummary | null>(null)
   const [feedbackError, setFeedbackError] = useState<string | null>(null)
   const audioContext = useRef<AudioContext | null>(null)
   const finishing = useRef(false)
+  const levelRef = useRef(level)
+
+  useEffect(() => {
+    levelRef.current = level
+  }, [level])
 
   useEffect(() => {
     timerRef.current = timer
@@ -169,57 +187,119 @@ export function RoundTimerProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!student || timer.status !== 'idle') return
-    const matchingModality = modalities.find(
-      (option) => option.toLocaleLowerCase('pt-BR') === student.modalidade.toLocaleLowerCase('pt-BR'),
-    )
-    if (matchingModality) setModality(matchingModality)
+    const matchingModality = normalizeModality(student.modalidade)
+    if (matchingModality) {
+      setModality(matchingModality)
+      setSequenceText(randomSequence(matchingModality, levelRef.current))
+    }
   }, [student, timer.status])
+
+  const changeModality = useCallback((value: Modality) => {
+    setModality(value)
+    setSequenceText(randomSequence(value, level))
+  }, [level])
+
+  const changeLevel = useCallback((value: Level) => {
+    setLevel(value)
+    setSequenceText(randomSequence(modality, value))
+  }, [modality])
 
   const updateTimer = useCallback((next: TimerSnapshot) => {
     timerRef.current = next
     setTimer(next)
   }, [])
 
-  const playGong = useCallback((count: 1 | 2 | 3) => {
-    if (soundMode === 'muted') return
+  const unlockAudio = useCallback(() => {
     try {
       const context = audioContext.current ?? new AudioContext()
       audioContext.current = context
-      void context.resume()
+      if (context.state === 'suspended') {
+        void context.resume().catch(() => setFeedbackError('O áudio não está disponível neste navegador ou dispositivo.'))
+      }
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel()
+        window.speechSynthesis.getVoices()
+        const warmup = new SpeechSynthesisUtterance(' ')
+        warmup.lang = 'pt-BR'
+        warmup.volume = 0
+        window.speechSynthesis.speak(warmup)
+        window.speechSynthesis.cancel()
+      }
+      setFeedbackError(null)
+    } catch {
+      setFeedbackError('O áudio não está disponível neste navegador ou dispositivo.')
+    }
+  }, [])
+
+  const playGong = useCallback((count: 1 | 2 | 3, test = false) => {
+    if (soundMode === 'muted' || (!test && soundMode === 'voice')) return
+    try {
+      const context = audioContext.current ?? new AudioContext()
+      audioContext.current = context
+      if (context.state === 'suspended') {
+        void context.resume().catch(() => setFeedbackError('O áudio não está disponível neste navegador ou dispositivo.'))
+      }
       setFeedbackError(null)
       for (let index = 0; index < count; index += 1) {
         const startAt = context.currentTime + index * 0.19
-        const oscillator = context.createOscillator()
-        const gain = context.createGain()
-        oscillator.type = 'sine'
-        oscillator.frequency.setValueAtTime(index % 2 === 0 ? 880 : 740, startAt)
-        gain.gain.setValueAtTime(0.0001, startAt)
-        gain.gain.exponentialRampToValueAtTime(0.24, startAt + 0.025)
-        gain.gain.exponentialRampToValueAtTime(0.0001, startAt + 0.72)
-        oscillator.connect(gain)
-        gain.connect(context.destination)
-        oscillator.start(startAt)
-        oscillator.stop(startAt + 0.74)
+        const master = context.createGain()
+        const distortion = context.createWaveShaper()
+        const curve = new Float32Array(256)
+        for (let sample = 0; sample < curve.length; sample += 1) {
+          const x = (sample * 2) / (curve.length - 1) - 1
+          curve[sample] = Math.tanh(x * 1.7)
+        }
+        distortion.curve = curve
+        distortion.oversample = '2x'
+        master.gain.setValueAtTime(0.42, startAt)
+        master.connect(distortion)
+        distortion.connect(context.destination)
+        const decay = count === 2 ? 0.22 : 2.15
+        const partials = [220, 329.6, 440.5, 554.4, 659.3, 830.6]
+        partials.forEach((frequency, partial) => {
+          const oscillator = context.createOscillator()
+          const gain = context.createGain()
+          oscillator.type = partial === 0 ? 'triangle' : 'sine'
+          oscillator.frequency.setValueAtTime(frequency * (index % 2 === 0 ? 1 : 0.94), startAt)
+          gain.gain.setValueAtTime(0.0001, startAt)
+          gain.gain.exponentialRampToValueAtTime(0.22 / (partial + 1), startAt + 0.018)
+          gain.gain.exponentialRampToValueAtTime(0.0001, startAt + decay)
+          oscillator.connect(gain)
+          gain.connect(master)
+          oscillator.start(startAt)
+          oscillator.stop(startAt + decay + 0.03)
+        })
+        master.gain.setValueAtTime(0.42, startAt + 0.02)
+        master.gain.exponentialRampToValueAtTime(0.0001, startAt + decay + 0.04)
       }
     } catch {
       setFeedbackError('O áudio não está disponível neste navegador ou dispositivo.')
     }
   }, [soundMode])
 
-  const speakSequence = useCallback(() => {
-    if (soundMode !== 'voice' || !sequencesEnabled) return
+  const speakPhrase = useCallback((phrase: string, test = false) => {
+    if (soundMode === 'muted' || (!test && soundMode !== 'voice' && soundMode !== 'both')) return
     if (!('speechSynthesis' in window)) {
       setFeedbackError('A voz não está disponível neste navegador.')
       return
     }
-    const nextSequence = randomSequence(modality, level)
-    setSequenceText(nextSequence)
     window.speechSynthesis.cancel()
-    const utterance = new SpeechSynthesisUtterance(nextSequence)
+    const utterance = new SpeechSynthesisUtterance(phrase)
     utterance.lang = 'pt-BR'
     utterance.rate = 1.02
+    const voices = window.speechSynthesis.getVoices()
+    utterance.voice = voices.find((voice) => voice.lang.toLowerCase().startsWith('pt-br'))
+      ?? voices.find((voice) => voice.lang.toLowerCase().startsWith('pt'))
+      ?? null
     window.speechSynthesis.speak(utterance)
-  }, [level, modality, sequencesEnabled, soundMode])
+  }, [soundMode])
+
+  const speakSequence = useCallback(() => {
+    if ((soundMode !== 'voice' && soundMode !== 'both') || !sequencesEnabled) return
+    const nextSequence = randomSequence(modality, level)
+    setSequenceText(nextSequence)
+    speakPhrase(nextSequence)
+  }, [level, modality, sequencesEnabled, soundMode, speakPhrase])
 
   const persistSummary = useCallback(async (workout: WorkoutSummary) => {
     if (!student || !profile) {
@@ -366,6 +446,7 @@ export function RoundTimerProvider({ children }: { children: ReactNode }) {
   }, [finishSnapshot, playGong, speakSequence, timer.status, updateTimer, voiceInterval])
 
   const start = useCallback(() => {
+    unlockAudio()
     const current = timerRef.current
     if (current.status === 'paused') {
       updateTimer({ ...current, status: 'running' })
@@ -389,7 +470,13 @@ export function RoundTimerProvider({ children }: { children: ReactNode }) {
     }
     updateTimer(next)
     playGong(1)
-  }, [level, modality, playGong, restSeconds, rounds, updateTimer, workSeconds])
+  }, [level, modality, playGong, restSeconds, rounds, unlockAudio, updateTimer, workSeconds])
+
+  const testAudio = useCallback(() => {
+    unlockAudio()
+    playGong(1, true)
+    speakPhrase('Jab, direto', true)
+  }, [playGong, speakPhrase, unlockAudio])
 
   const pause = useCallback(() => {
     const current = timerRef.current
@@ -424,19 +511,19 @@ export function RoundTimerProvider({ children }: { children: ReactNode }) {
       setWorkSeconds(180)
       setRestSeconds(60)
       setRounds(5)
-      setLevel('Amador')
+      changeLevel('Amador')
     } else if (preset === 'bag') {
       setWorkSeconds(120)
       setRestSeconds(30)
       setRounds(5)
-      setLevel('Iniciante')
+      changeLevel('Iniciante')
     } else {
       setWorkSeconds(180)
       setRestSeconds(60)
       setRounds(3)
-      setLevel('Amador')
+      changeLevel('Amador')
     }
-  }, [])
+  }, [changeLevel])
 
   const closeSummary = useCallback(() => setSummary(null), [])
 
@@ -456,13 +543,14 @@ export function RoundTimerProvider({ children }: { children: ReactNode }) {
     setRounds,
     setWorkSeconds,
     setRestSeconds,
-    setModality,
-    setLevel,
+    setModality: changeModality,
+    setLevel: changeLevel,
     setSoundMode,
     setSequencesEnabled,
     setVoiceInterval,
     applyPreset,
     start,
+    testAudio,
     pause,
     reset,
     finish,
@@ -474,7 +562,8 @@ export function RoundTimerProvider({ children }: { children: ReactNode }) {
     timer, rounds, workSeconds, restSeconds, modality, level, soundMode,
     sequencesEnabled, voiceInterval, sequenceText, summary, applyPreset,
     feedbackError,
-    start, pause, reset, finish, persistSummary, closeSummary,
+    start, testAudio, pause, reset, finish, persistSummary, closeSummary,
+    changeModality, changeLevel,
   ])
 
   return (
@@ -676,7 +765,16 @@ export function RoundTimerPage() {
           >
             <Volume2 size={14} /> Voz
           </button>
+          <button
+            aria-pressed={timer.soundMode === 'both'}
+            className={timer.soundMode === 'both' ? 'is-selected' : ''}
+            onClick={() => timer.setSoundMode('both')}
+            type="button"
+          >
+            Gongo + voz
+          </button>
         </div>
+        <button className="timer-audio-test" onClick={timer.testAudio} type="button">Testar áudio</button>
       </section>
       {timer.feedbackError && (
         <p className="timer-feedback-error" role="status">{timer.feedbackError}</p>
