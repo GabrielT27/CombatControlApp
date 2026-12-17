@@ -2,6 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { Apple, ArrowLeft, Eye, EyeOff } from 'lucide-react'
 import { Brand, SplashScreen } from '../components/Brand'
+import { LegalFooterLinks } from './LegalPages'
 import { getRoleHome, useAuth } from '../auth/AuthProvider'
 import { supabase } from '../lib/supabase'
 
@@ -19,6 +20,7 @@ function AuthFrame({ children }: { children: ReactNode }) {
         <Brand compact />
         <p className="auth-tagline">Gestão e combate lado a lado</p>
         {children}
+        <LegalFooterLinks />
       </section>
     </main>
   )
@@ -208,6 +210,7 @@ export function SignupPage() {
   const [ctName, setCtName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [legalAccepted, setLegalAccepted] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -298,6 +301,18 @@ export function SignupPage() {
           value={password}
         />
 
+        <label className="signup-legal-consent">
+          <input
+            checked={legalAccepted}
+            onChange={(event) => setLegalAccepted(event.target.checked)}
+            required
+            type="checkbox"
+          />
+          <span>
+            Li e aceito a <Link to="/privacidade">Política de Privacidade</Link> e os{' '}
+            <Link to="/termos">Termos de Uso</Link>.
+          </span>
+        </label>
         {error && <p className="form-error" role="alert">{error}</p>}
         {notice && <p className="form-success" role="status">{notice}</p>}
         <button className="primary-button auth-submit" disabled={busy} type="submit">

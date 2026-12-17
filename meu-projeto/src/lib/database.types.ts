@@ -32,6 +32,8 @@ type CT = {
   tem_chamada_foto: boolean
   tem_totem_facial: boolean
   tem_landing_page: boolean
+  status_assinatura: 'trial' | 'ativo' | 'suspenso'
+  plano_valido_ate: string | null
   logo_url: string | null
   created_at: string
 }
@@ -200,6 +202,31 @@ export interface Database {
         Args: Record<PropertyKey, never>
         Returns: string | null
       }
+      get_my_subscription_status: {
+        Args: Record<PropertyKey, never>
+        Returns: 'trial' | 'ativo' | 'suspenso'
+      }
+      get_platform_ct_overview: {
+        Args: Record<PropertyKey, never>
+        Returns: Array<{
+          id: string
+          nome: string
+          plano: 'starter' | 'pro' | 'master'
+          status_assinatura: 'trial' | 'ativo' | 'suspenso'
+          plano_valido_ate: string | null
+          limite_alunos: number | null
+          limite_professores: number | null
+          tem_chamada_foto: boolean
+          tem_totem_facial: boolean
+          tem_landing_page: boolean
+          alunos_ativos: number
+          professores: number
+        }>
+      }
+      is_platform_admin: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       has_ct_role: {
         Args: { allowed_roles: string[] }
         Returns: boolean
@@ -214,6 +241,19 @@ export interface Database {
       }
       promote_students: {
         Args: { p_promotions: Json }
+        Returns: undefined
+      }
+      revoke_my_biometric: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      update_ct_subscription: {
+        Args: {
+          p_ct_id: string
+          p_plano: 'starter' | 'pro' | 'master'
+          p_status_assinatura: 'trial' | 'ativo' | 'suspenso'
+          p_plano_valido_ate: string | null
+        }
         Returns: undefined
       }
     }

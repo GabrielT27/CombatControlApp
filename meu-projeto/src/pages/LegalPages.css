@@ -1,0 +1,154 @@
+.legal-page {
+  min-height: 100vh;
+  padding: 24px 20px 60px;
+  color: #f5f5f5;
+  background: #111;
+}
+
+.legal-header,
+.legal-document {
+  width: min(100%, 850px);
+  margin: 0 auto;
+}
+
+.legal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 0 30px;
+}
+
+.legal-header .brand-mark {
+  width: 80px;
+  height: 65px;
+}
+
+.legal-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #ddd;
+}
+
+.legal-document {
+  padding: clamp(20px, 5vw, 46px);
+  background: #1a1a1a;
+  border: 1px solid #2a2a2a;
+  border-radius: 16px;
+}
+
+.legal-kicker {
+  color: #ff6b6b !important;
+  font-size: 11px !important;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+}
+
+.legal-document h1 {
+  margin: 8px 0 6px;
+  font-size: clamp(28px, 5vw, 40px);
+  line-height: 1.2;
+}
+
+.legal-updated {
+  color: #b7b7b7 !important;
+  font-size: 13px !important;
+}
+
+.legal-intro {
+  margin: 28px 0;
+  color: #f0f0f0 !important;
+  font-size: 17px !important;
+}
+
+.legal-document section {
+  margin-top: 30px;
+}
+
+.legal-document h2 {
+  margin: 0 0 10px;
+  color: #fff;
+  font-size: 20px;
+}
+
+.legal-document p,
+.legal-document li {
+  color: #d5d5d5;
+  font-size: 15px;
+  line-height: 1.75;
+}
+
+.legal-document p + p {
+  margin-top: 12px;
+}
+
+.legal-document ul {
+  display: grid;
+  gap: 8px;
+  padding-left: 22px;
+}
+
+.legal-document li::marker {
+  color: #ed0f0f;
+}
+
+.legal-document > footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 40px;
+  padding-top: 20px;
+  border-top: 1px solid #2a2a2a;
+}
+
+.legal-footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
+
+.legal-footer-links a,
+.legal-login-link {
+  color: #ff7676;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.legal-company-details {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+}
+
+.legal-company-details > div {
+  display: grid;
+  grid-template-columns: minmax(150px, 0.45fr) 1fr;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #2a2a2a;
+}
+
+.legal-company-details dt {
+  color: #bebebe;
+  font-size: 13px;
+}
+
+.legal-company-details dd {
+  margin: 0;
+  color: #f5f5f5;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 560px) {
+  .legal-page {
+    padding: 14px 12px 36px;
+  }
+
+  .legal-company-details > div {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+}

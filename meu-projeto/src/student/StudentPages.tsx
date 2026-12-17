@@ -19,8 +19,11 @@ import {
   Trophy,
   UserRound,
 } from 'lucide-react'
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
+import { CookiePreferencesButton } from '../components/CookieConsent'
+import { CompanyDetails, LegalFooterLinks } from '../pages/LegalPages'
+import { supabase } from '../lib/supabase'
 import { RoundTimerProvider } from './RoundTimer'
 import {
   dateKey,
@@ -767,8 +770,11 @@ function StudentAnnouncementsPage() {
 
 function StudentProfilePage() {
   const { profile, signOut } = useAuth()
-  const { student, graduations, fees, attendance } = useStudentData()
+  const { student, ct, graduations, fees, attendance, reload } = useStudentData()
   const [financeTab, setFinanceTab] = useState<'mensalidade' | 'faturas' | 'planos'>('mensalidade')
+  const [revokingBiometric, setRevokingBiometric] = useState(false)
+  const [profileError, setProfileError] = useState<string | null>(null)
+  const [profileNotice, setProfileNotice] = useState<string | null>(null)
   if (!student || !profile) return null
 
   const paidFees = fees.filter((fee) => fee.status === 'pago')
@@ -777,6 +783,25 @@ function StudentProfilePage() {
     : financeTab === 'faturas'
       ? fees
       : fees.filter((fee) => fee.status === 'pendente' || fee.status === 'atrasado')
+
+  async function revokeBiometric() {
+    if (!window.confirm('Revogar o consentimento e excluir seu vetor facial salvo?')) return
+    setRevokingBiometric(true)
+    setProfileError(null)
+    setProfileNotice(null)
+    try {
+      const { error } = await supabase.rpc('revoke_my_biometric')
+      if (error) throw error
+      await reload()
+      setProfileNotice('Consentimento biométrico revogado e vetor facial removido.')
+    } catch (revokeError) {
+      setProfileError(revokeError instanceof Error
+        ? revokeError.message
+        : 'Não foi possível revogar o consentimento biométrico.')
+    } finally {
+      setRevokingBiometric(false)
+    }
+  }
 
   return (
     <div className="student-page profile-page">
@@ -897,6 +922,44 @@ function StudentProfilePage() {
         <NavLink className="profile-action-link" to="/aluno/agenda">
           Ver agenda de pagamentos <ArrowRight size={15} />
         </NavLink>
+      </section>
+      <section aria-labelledby="privacy-controls-title" className="profile-section">
+        <div className="section-title-row">
+          <div><p className="eyebrow">Seus dados</p><h2 id="privacy-controls-title">Privacidade e consentimentos</h2></div>
+        </div>
+        <p>
+          Biometria facial: {student.consentimento_biometria ? 'consentimento ativo' : 'não autorizada'}.
+          {' '}A câmera processa o vídeo localmente; o vetor pode ser excluído e a autorização revogada abaixo.
+        </p>
+        <p>Uso de imagem: {student.consentimento_imagem ? 'autorizado' : 'não autorizado'}.</p>
+        <p>Declaração de aptidão física: {student.termo_aptidao_fisica ? 'registrada' : 'não registrada'}.</p>
+        {student.consentimento_biometria ? (
+          <button
+            className="primary-button"
+            disabled={revokingBiometric}
+            onClick={() => void revokeBiometric()}
+            type="button"
+          >
+            {revokingBiometric ? 'Revogando…' : 'Revogar Biometria Facial'}
+          </button>
+        ) : <p>Nenhum consentimento biométrico está ativo na sua conta.</p>}
+        {profileError && <p role="alert">{profileError}</p>}
+        {profileNotice && <p role="status">{profileNotice}</p>}
+      </section>
+      {ct && (
+        <section aria-labelledby="company-details-title" className="profile-section">
+          <div className="section-title-row">
+            <div><p className="eyebrow">Transparência</p><h2 id="company-details-title">Dados do centro de treinamento</h2></div>
+          </div>
+          <CompanyDetails values={ct} />
+          {ct.email_dpo && <a href={`mailto:${ct.email_dpo}`}>Contatar encarregado de dados</a>}
+        </section>
+      )}
+      <section aria-label="Informações de privacidade" className="profile-section">
+        <h2>Seus direitos e informações legais</h2>
+        <p><Link to="/privacidade">Consulte a Política de Privacidade</Link> para exercer seus direitos como titular.</p>
+        <LegalFooterLinks />
+        <CookiePreferencesButton />
       </section>
     </div>
   )

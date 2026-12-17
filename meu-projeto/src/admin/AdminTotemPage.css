@@ -279,6 +279,80 @@
   font-size: 9px;
 }
 
+.totem-consent-backdrop {
+  position: fixed;
+  z-index: 900;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgb(0 0 0 / 78%);
+}
+
+.totem-consent-dialog {
+  display: grid;
+  width: min(100%, 520px);
+  gap: 16px;
+  padding: 22px;
+  color: #eee;
+  background: #1a1a1a;
+  border: 1px solid #2a2a2a;
+  border-radius: 12px;
+}
+
+.totem-consent-dialog h3,
+.totem-consent-dialog p {
+  margin: 0;
+}
+
+.totem-consent-dialog p,
+.totem-consent-dialog label {
+  color: #d3d3d3;
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.totem-consent-dialog label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.totem-consent-dialog input {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  margin-top: 2px;
+  accent-color: #ed0f0f;
+}
+
+.totem-consent-dialog footer {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.totem-consent-dialog footer button {
+  min-height: 38px;
+  padding: 0 12px;
+  color: #fff;
+  background: #2a2a2a;
+  border: 1px solid #555;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.totem-consent-dialog footer button:last-child {
+  background: #a50d0d;
+  border-color: #ed0f0f;
+}
+
+.totem-consent-dialog button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
 @media (max-width: 500px) {
   .totem-heading {
     align-items: flex-start;

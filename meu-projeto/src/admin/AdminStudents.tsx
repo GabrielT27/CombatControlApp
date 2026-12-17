@@ -41,7 +41,10 @@ type Attendance = Database['public']['Tables']['presencas']['Row']
 type Fee = Database['public']['Tables']['mensalidades']['Row']
 type Graduation = Database['public']['Tables']['graduacoes']['Row']
 type Sale = Database['public']['Tables']['vendas']['Row']
-type CT = Pick<Database['public']['Tables']['cts']['Row'], 'modalidades_ativas' | 'regras_graduacao'>
+type CT = Pick<
+  Database['public']['Tables']['cts']['Row'],
+  'modalidades_ativas' | 'regras_graduacao' | 'tem_chamada_foto' | 'tem_totem_facial'
+>
 type StudentStatus = Student['status']
 
 type StudentForm = {
@@ -73,7 +76,21 @@ const emptyForm: StudentForm = {
 }
 
 function messageFromError(error: unknown) {
-  return error instanceof Error ? error.message : 'Não foi possível concluir a operação.'
+  if (error instanceof Error && error.message) return error.message
+  if (typeof error === 'object' && error !== null && 'message' in error && typeof error.message === 'string') {
+    const details = 'details' in error && typeof error.details === 'string' ? error.details : null
+    const hint = 'hint' in error && typeof error.hint === 'string' ? error.hint : null
+    const message = [error.message, details, hint].filter(Boolean).join(' — ')
+    if (
+      'code' in error
+      && error.code === '42501'
+      && error.message.includes('Facial biometrics are not enabled')
+    ) {
+      return 'O reconhecimento facial não está habilitado no plano deste CT. Consulte Configurações para verificar os recursos do plano.'
+    }
+    return message || 'Não foi possível concluir a operação.'
+  }
+  return 'Não foi possível concluir a operação.'
 }
 
 function statusLabel(status: StudentStatus) {
@@ -159,11 +176,13 @@ function buildForm(student?: Student): StudentForm {
 function StudentEditor({
   student,
   modalities,
+  facialFeatureEnabled,
   onClose,
   onSaved,
 }: {
   student: Student | null
   modalities: string[]
+  facialFeatureEnabled: boolean
   onClose: () => void
   onSaved: () => void
 }) {
@@ -171,6 +190,7 @@ function StudentEditor({
   const [form, setForm] = useState<StudentForm>(() => buildForm(student ?? undefined))
   const [biometricConsent, setBiometricConsent] = useState(student?.consentimento_biometria ?? false)
   const [imageConsent, setImageConsent] = useState(student?.consentimento_imagem ?? false)
+  const [aptitudeConsent, setAptitudeConsent] = useState(student?.termo_aptidao_fisica ?? false)
   const [faceVector, setFaceVector] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -205,6 +225,10 @@ function StudentEditor({
       setError('A meta semanal deve ser um número inteiro entre 1 e 14.')
       return
     }
+    if (form.status === 'ativo' && !aptitudeConsent) {
+      setError('Registre a declaração de aptidão física antes de manter o aluno ativo.')
+      return
+    }
     if (form.data_nascimento && form.data_nascimento > today) {
       setError('A data de nascimento não pode estar no futuro.')
       return
@@ -237,6 +261,7 @@ function StudentEditor({
           ? student?.consentimento_biometria_em ?? new Date().toISOString()
           : null,
         consentimento_imagem: imageConsent,
+        termo_aptidao_fisica: aptitudeConsent,
       }
 
       const biometricValues = faceVector
@@ -342,35 +367,62 @@ function StudentEditor({
           </div>
           <section className="student-biometric-section">
             <label className="student-biometric-consent">
-              <input checked={imageConsent} onChange={(event) => setImageConsent(event.target.checked)} type="checkbox" />
+              <input
+                checked={aptitudeConsent}
+                onChange={(event) => setAptitudeConsent(event.target.checked)}
+                type="checkbox"
+              />
               <span>
-                <strong>Consentimento para uso de imagem</strong>
-                <small>Necessário para publicar fotos de aula no mural do CT. Confirme a autorização do aluno ou responsável.</small>
+                <strong>Declaração de aptidão física</strong>
+                <small>
+                  O aluno (ou responsável legal) declara aptidão para atividade física intensa ou buscar avaliação profissional
+                  quando necessário. Esta declaração não substitui avaliação médica.
+                </small>
               </span>
             </label>
           </section>
           <section className="student-biometric-section">
             <label className="student-biometric-consent">
-              <input
-                checked={biometricConsent}
-                onChange={(event) => {
-                  setBiometricConsent(event.target.checked)
-                  if (!event.target.checked) setFaceVector(null)
-                }}
-                type="checkbox"
-              />
+              <input checked={imageConsent} onChange={(event) => setImageConsent(event.target.checked)} type="checkbox" />
               <span>
-                <strong>Consentimento para reconhecimento facial</strong>
-                <small>O processamento ocorre neste dispositivo. Apenas o vetor facial de 128 valores será salvo no Supabase.</small>
+                <strong>Consentimento para uso de imagem</strong>
+                <small>Opcional. Autoriza fotos coletivas e comunicados com imagem conforme a finalidade informada. Confirme a autorização do aluno ou responsável.</small>
               </span>
             </label>
-            {biometricConsent && (
+          </section>
+          <section className="student-biometric-section">
+            {facialFeatureEnabled ? (
               <>
-                <p className="student-biometric-note">
-                  Confirme que o aluno (ou responsável) autorizou o uso biométrico. É possível revogar o consentimento aqui.
-                </p>
-                <FaceCapture onCaptured={setFaceVector} />
+                <label className="student-biometric-consent">
+                  <input
+                    checked={biometricConsent}
+                    onChange={(event) => {
+                      setBiometricConsent(event.target.checked)
+                      if (!event.target.checked) setFaceVector(null)
+                    }}
+                    type="checkbox"
+                  />
+                  <span>
+                    <strong>Consentimento para reconhecimento facial</strong>
+                    <small>
+                      Opcional e específico. O vídeo é processado localmente; o vetor facial de 128 valores
+                      poderá ser salvo no Supabase para registro de presença. A autorização pode ser revogada.
+                    </small>
+                  </span>
+                </label>
+                {biometricConsent && (
+                  <>
+                    <p className="student-biometric-note">
+                      Confirme que o aluno (ou responsável) autorizou o uso biométrico. É possível revogar o consentimento aqui.
+                    </p>
+                    <FaceCapture onCaptured={setFaceVector} />
+                  </>
+                )}
               </>
+            ) : (
+              <p className="student-biometric-note" role="status">
+                Reconhecimento facial indisponível: o plano atual do CT não inclui chamada por foto nem Totem Facial.
+              </p>
             )}
           </section>
           {error && <p className="students-error" role="alert">{error}</p>}
@@ -390,6 +442,7 @@ export function AdminStudentsPage() {
   const { profile } = useAuth()
   const [students, setStudents] = useState<Student[]>([])
   const [modalities, setModalities] = useState<string[]>([])
+  const [facialFeatureEnabled, setFacialFeatureEnabled] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [refreshKey, setRefreshKey] = useState(0)
@@ -415,7 +468,7 @@ export function AdminStudentsPage() {
             .eq('ct_id', profile.ct_id)
             .order('nome', { ascending: true }),
           supabase.from('cts')
-            .select('modalidades_ativas')
+            .select('modalidades_ativas, tem_chamada_foto, tem_totem_facial')
             .eq('id', profile.ct_id)
             .maybeSingle(),
         ])
@@ -424,6 +477,9 @@ export function AdminStudentsPage() {
         if (active) {
           setStudents(studentResult.data)
           setModalities(ctResult.data?.modalidades_ativas ?? [])
+          setFacialFeatureEnabled(Boolean(
+            ctResult.data?.tem_chamada_foto || ctResult.data?.tem_totem_facial,
+          ))
         }
       } catch (loadError) {
         if (active) setError(messageFromError(loadError))
@@ -529,6 +585,7 @@ export function AdminStudentsPage() {
       {editorStudent !== undefined && (
         <StudentEditor
           key={editorStudent?.id ?? 'new'}
+          facialFeatureEnabled={facialFeatureEnabled}
           modalities={modalities}
           onClose={() => setEditorStudent(undefined)}
           onSaved={saved}
@@ -572,7 +629,7 @@ export function AdminStudentRecordPage() {
             .eq('id', id)
             .maybeSingle(),
           supabase.from('cts')
-            .select('modalidades_ativas, regras_graduacao')
+            .select('modalidades_ativas, regras_graduacao, tem_chamada_foto, tem_totem_facial')
             .eq('id', profile.ct_id)
             .maybeSingle(),
         ])
@@ -814,6 +871,7 @@ export function AdminStudentRecordPage() {
       {editing && (
         <StudentEditor
           key={student.id}
+          facialFeatureEnabled={Boolean(ct?.tem_chamada_foto || ct?.tem_totem_facial)}
           modalities={ct?.modalidades_ativas ?? []}
           onClose={() => setEditing(false)}
           onSaved={() => {

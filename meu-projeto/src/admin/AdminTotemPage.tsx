@@ -60,6 +60,8 @@ export function AdminTotemPage() {
   const [noticeTone, setNoticeTone] = useState<'success' | 'alert'>('success')
   const [weeklyProgress, setWeeklyProgress] = useState<string | null>(null)
   const [facialEnabled, setFacialEnabled] = useState(false)
+  const [confirmFacialMode, setConfirmFacialMode] = useState(false)
+  const [facialAcknowledged, setFacialAcknowledged] = useState(false)
   const [refreshKey, setRefreshKey] = useState(0)
   const today = localDate()
   const lastFaceMatches = useRef(new Map<string, number>())
@@ -247,8 +249,13 @@ export function AdminTotemPage() {
         <div className="totem-mode-switch">
           {features?.tem_totem_facial && (
             <button className={facialEnabled ? 'is-selected' : ''} onClick={() => {
-              resetCamera()
-              setFacialEnabled((enabled) => !enabled)
+              if (facialEnabled) {
+                resetCamera()
+                setFacialEnabled(false)
+              } else {
+                setFacialAcknowledged(false)
+                setConfirmFacialMode(true)
+              }
               setError(null)
               setNotice(null)
             }} type="button">
@@ -269,6 +276,48 @@ export function AdminTotemPage() {
               <video autoPlay muted playsInline ref={videoRef} />
               <p>{cameraReady ? 'Câmera ativa. Posicione um aluno por vez no enquadramento.' : 'Conectando à câmera…'}</p>
             </>
+          )}
+          {confirmFacialMode && (
+            <div className="totem-consent-backdrop" onMouseDown={(event) => {
+              if (event.target === event.currentTarget) setConfirmFacialMode(false)
+            }}>
+              <section
+                aria-labelledby="totem-consent-title"
+                aria-modal="true"
+                className="totem-consent-dialog"
+                role="dialog"
+              >
+                <h3 id="totem-consent-title">Antes de ativar o reconhecimento facial</h3>
+                <p>
+                  A câmera processa a imagem localmente. O sistema só deve comparar alunos com
+                  consentimento biométrico específico previamente registrado; os demais podem usar o
+                  check-in manual. O vídeo bruto não é enviado para servidores externos.
+                </p>
+                <label>
+                  <input
+                    autoFocus
+                    checked={facialAcknowledged}
+                    onChange={(event) => setFacialAcknowledged(event.target.checked)}
+                    type="checkbox"
+                  />
+                  Confirmo que os alunos reconhecidos possuem consentimento biométrico registrado e que
+                  informarei a alternativa de check-in manual.
+                </label>
+                <footer>
+                  <button onClick={() => setConfirmFacialMode(false)} type="button">Cancelar</button>
+                  <button
+                    disabled={!facialAcknowledged}
+                    onClick={() => {
+                      setConfirmFacialMode(false)
+                      setFacialEnabled(true)
+                    }}
+                    type="button"
+                  >
+                    Confirmar e ativar câmera
+                  </button>
+                </footer>
+              </section>
+            </div>
           )}
         </section>
       )}

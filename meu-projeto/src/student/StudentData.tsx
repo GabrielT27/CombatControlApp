@@ -38,6 +38,8 @@ export type StudentRecord = Pick<
   | 'plano_nome'
   | 'frequencia_semanal_meta'
   | 'status'
+  | 'consentimento_biometria'
+  | 'consentimento_biometria_em'
   | 'consentimento_imagem'
   | 'termo_aptidao_fisica'
   | 'created_at'
@@ -45,7 +47,18 @@ export type StudentRecord = Pick<
 
 type StudentDataValue = {
   student: StudentRecord | null
-  ct: Pick<CTrow, 'id' | 'nome' | 'modalidades_ativas' | 'regras_graduacao' | 'logo_url'> | null
+  ct: Pick<
+    CTrow,
+    | 'id'
+    | 'nome'
+    | 'razao_social'
+    | 'cnpj_cpf'
+    | 'email_dpo'
+    | 'endereco'
+    | 'modalidades_ativas'
+    | 'regras_graduacao'
+    | 'logo_url'
+  > | null
   attendance: Presenca[]
   classes: Turma[]
   announcements: Comunicado[]
@@ -107,7 +120,7 @@ export function StudentDataProvider({ children }: { children: ReactNode }) {
       const { data: student, error: studentError } = await supabase
         .from('alunos')
         .select(
-          'id, ct_id, user_id, nome, telefone, data_nascimento, categoria_idade, modalidade, graduacao_atual, graus_atuais, data_ultima_graduacao, plano_nome, frequencia_semanal_meta, status, consentimento_imagem, termo_aptidao_fisica, created_at',
+          'id, ct_id, user_id, nome, telefone, data_nascimento, categoria_idade, modalidade, graduacao_atual, graus_atuais, data_ultima_graduacao, plano_nome, frequencia_semanal_meta, status, consentimento_biometria, consentimento_biometria_em, consentimento_imagem, termo_aptidao_fisica, created_at',
         )
         .eq('ct_id', ctId)
         .eq('user_id', userId)
@@ -122,7 +135,7 @@ export function StudentDataProvider({ children }: { children: ReactNode }) {
 
       const { data: ct, error: ctError } = await supabase
         .from('cts')
-        .select('id, nome, modalidades_ativas, regras_graduacao, logo_url')
+        .select('id, nome, razao_social, cnpj_cpf, email_dpo, endereco, modalidades_ativas, regras_graduacao, logo_url')
         .eq('id', ctId)
         .maybeSingle()
 

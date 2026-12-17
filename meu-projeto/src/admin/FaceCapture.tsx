@@ -80,14 +80,14 @@ export function FaceCapture({
       {cameraEnabled ? (
         <>
           <div className="face-capture-preview">
-            <video autoPlay muted playsInline ref={videoRef} />
+            <video aria-label="Prévia local da câmera para captura facial" autoPlay muted playsInline ref={videoRef} />
             <span className={faceDetected ? 'face-capture-frame is-ready' : 'face-capture-frame'} />
           </div>
           <div className="face-capture-actions">
-            <button disabled={!ready || !faceDetected || busy} onClick={() => void capture()} type="button">
+            <button aria-label="Capturar vetor facial" disabled={!ready || !faceDetected || busy} onClick={() => void capture()} type="button">
               <ScanFace size={15} /> {busy ? 'Analisando…' : 'Capturar vetor'}
             </button>
-            <button className="face-capture-secondary" onClick={() => {
+            <button aria-label="Desligar câmera de captura facial" className="face-capture-secondary" onClick={() => {
               reset()
               setFaceDetected(false)
               setCameraEnabled(false)
@@ -97,7 +97,7 @@ export function FaceCapture({
           </div>
         </>
       ) : (
-        <button className="face-capture-start" onClick={() => {
+        <button aria-label="Abrir câmera após consentimento biométrico" className="face-capture-start" onClick={() => {
           setFaceDetected(false)
           setCameraEnabled(true)
         }} type="button">

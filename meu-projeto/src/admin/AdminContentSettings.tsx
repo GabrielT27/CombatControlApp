@@ -1,14 +1,17 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { BellRing, Check, Copy, Pencil, Plus, Save, Settings, Trash2, UserPlus, X } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
+import { CookiePreferencesButton } from '../components/CookieConsent'
 import { supabase } from '../lib/supabase'
 import { resolveAnnouncementImage } from '../lib/announcementImage'
 import type { Database, Json } from '../lib/database.types'
+import { CompanyDetails, LegalFooterLinks } from '../pages/LegalPages'
 import './AdminContentSettings.css'
 
 type Announcement = Database['public']['Tables']['comunicados']['Row']
 type CT = Database['public']['Tables']['cts']['Row']
 type Teacher = Pick<Database['public']['Tables']['perfis']['Row'], 'id' | 'nome' | 'role' | 'created_at'>
+type BiometricStudent = Pick<Database['public']['Tables']['alunos']['Row'], 'id' | 'nome'>
 type SettingsForm = Pick<
   CT,
   'nome' | 'razao_social' | 'cnpj_cpf' | 'telefone' | 'email_dpo' | 'endereco'
@@ -149,9 +152,14 @@ function AnnouncementEditor({
     : emptyAnnouncement)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [imageConsentConfirmed, setImageConsentConfirmed] = useState(false)
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (form.imagem_url?.trim() && !imageConsentConfirmed) {
+      setError('Confirme que todas as pessoas identificáveis na imagem autorizaram o uso em comunicado.')
+      return
+    }
     setBusy(true)
     setError(null)
     const payload = {
@@ -179,6 +187,16 @@ function AnnouncementEditor({
           <label>Título<input maxLength={140} onChange={(event) => setForm({ ...form, titulo: event.target.value })} required value={form.titulo} /></label>
           <label>Conteúdo<textarea maxLength={5000} onChange={(event) => setForm({ ...form, conteudo: event.target.value })} required rows={6} value={form.conteudo} /></label>
           <label>Imagem (URL ou arquivo privado)<input onChange={(event) => setForm({ ...form, imagem_url: event.target.value })} placeholder="https:// ou caminho da foto no CT" type="text" value={form.imagem_url ?? ''} /></label>
+          {form.imagem_url?.trim() && (
+            <label className="content-checkbox">
+              <input
+                checked={imageConsentConfirmed}
+                onChange={(event) => setImageConsentConfirmed(event.target.checked)}
+                type="checkbox"
+              />
+              Confirmo que todas as pessoas identificáveis nesta imagem autorizaram sua publicação no comunicado.
+            </label>
+          )}
           <label>Data do evento<input onChange={(event) => setForm({ ...form, data_evento: event.target.value || null })} type="date" value={form.data_evento ?? ''} /></label>
           <label className="content-checkbox"><input checked={form.fixado} onChange={(event) => setForm({ ...form, fixado: event.target.checked })} type="checkbox" /> Fixar comunicado no topo</label>
           {error && <p className="content-alert" role="alert">{error}</p>}
@@ -193,6 +211,9 @@ export function AdminSettingsPage() {
   const { profile } = useAuth()
   const [settings, setSettings] = useState<SettingsForm | null>(null)
   const [teachers, setTeachers] = useState<Teacher[]>([])
+  const [biometricStudents, setBiometricStudents] = useState<BiometricStudent[]>([])
+  const [selectedBiometricStudent, setSelectedBiometricStudent] = useState('')
+  const [revokingBiometric, setRevokingBiometric] = useState(false)
   const [rulesText, setRulesText] = useState('{}')
   const [modalitiesText, setModalitiesText] = useState('')
   const [loading, setLoading] = useState(true)
@@ -214,12 +235,14 @@ export function AdminSettingsPage() {
       }
       setLoading(true)
       setError(null)
-      const [ctResult, teacherResult] = await Promise.all([
+      const [ctResult, teacherResult, biometricResult] = await Promise.all([
         supabase.from('cts').select(
           'nome, razao_social, cnpj_cpf, telefone, email_dpo, endereco, modalidades_ativas, dias_tolerancia_totem, regras_graduacao',
         ).eq('id', profile.ct_id).single(),
         supabase.from('perfis').select('id, nome, role, created_at')
           .eq('ct_id', profile.ct_id).in('role', ['dono', 'professor']).order('nome'),
+        supabase.from('alunos').select('id, nome')
+          .eq('ct_id', profile.ct_id).eq('consentimento_biometria', true).order('nome'),
       ])
       if (active) {
         if (ctResult.error) setError(messageFromError(ctResult.error))
@@ -230,6 +253,15 @@ export function AdminSettingsPage() {
         }
         if (teacherResult.error && !ctResult.error) setError(messageFromError(teacherResult.error))
         else if (!teacherResult.error) setTeachers(teacherResult.data)
+        if (biometricResult.error && !ctResult.error) setError(messageFromError(biometricResult.error))
+        else if (!biometricResult.error) {
+          setBiometricStudents(biometricResult.data)
+          setSelectedBiometricStudent((current) => (
+            biometricResult.data.some((student) => student.id === current)
+              ? current
+              : biometricResult.data[0]?.id ?? ''
+          ))
+        }
         setLoading(false)
       }
     }
@@ -284,6 +316,31 @@ export function AdminSettingsPage() {
     }
   }
 
+  async function revokeStudentBiometric() {
+    const student = biometricStudents.find((item) => item.id === selectedBiometricStudent)
+    if (!profile?.ct_id || !student) return
+    if (!window.confirm(`Revogar o consentimento biométrico e excluir o vetor facial de ${student.nome}?`)) return
+    setRevokingBiometric(true)
+    setError(null)
+    setNotice(null)
+    try {
+      const { data, error: revokeError } = await supabase.from('alunos').update({
+        face_embedding: null,
+        consentimento_biometria: false,
+        consentimento_biometria_em: null,
+      }).eq('ct_id', profile.ct_id).eq('id', student.id)
+        .eq('consentimento_biometria', true).select('id')
+      if (revokeError) throw revokeError
+      if (data.length === 0) throw new Error('O consentimento já foi revogado ou o cadastro não está disponível.')
+      setNotice(`Consentimento biométrico de ${student.nome} revogado; vetor facial removido.`)
+      setRefreshKey((key) => key + 1)
+    } catch (revokeError) {
+      setError(messageFromError(revokeError))
+    } finally {
+      setRevokingBiometric(false)
+    }
+  }
+
   if (loading || !settings) return <div className="admin-content-settings-page"><div className="content-empty" role="status">Carregando configurações…</div></div>
 
   return (
@@ -312,6 +369,40 @@ export function AdminSettingsPage() {
         {profile?.role === 'dono' && <footer><button className="content-primary-button" disabled={busy} type="submit">{busy ? 'Salvando…' : 'Salvar configurações'}</button></footer>}
       </form>
 
+      <section aria-labelledby="company-transparency-title" className="ct-settings-card">
+        <header><div><p className="content-settings-kicker">TRANSPARÊNCIA</p><h3 id="company-transparency-title">Identificação do controlador</h3></div></header>
+        <CompanyDetails values={settings} />
+      </section>
+
+      <section aria-labelledby="biometric-revocation-title" className="ct-settings-card">
+        <header><div><p className="content-settings-kicker">PRIVACIDADE</p><h3 id="biometric-revocation-title">Consentimentos biométricos</h3></div></header>
+        <p>Revogue a autorização individualmente. A ação exclui o vetor facial e o registro de consentimento do aluno selecionado.</p>
+        {biometricStudents.length > 0 ? (
+          <div className="biometric-revocation-controls">
+            <label>
+              Aluno com consentimento ativo
+              <select
+                aria-label="Selecionar aluno para revogar biometria facial"
+                onChange={(event) => setSelectedBiometricStudent(event.target.value)}
+                value={selectedBiometricStudent}
+              >
+                {biometricStudents.map((student) => (
+                  <option key={student.id} value={student.id}>{student.nome}</option>
+                ))}
+              </select>
+            </label>
+            <button
+              className="content-primary-button"
+              disabled={revokingBiometric || !selectedBiometricStudent}
+              onClick={() => void revokeStudentBiometric()}
+              type="button"
+            >
+              {revokingBiometric ? 'Revogando…' : 'Revogar Biometria Facial'}
+            </button>
+          </div>
+        ) : <p>Nenhum aluno possui consentimento biométrico ativo.</p>}
+      </section>
+
       <section className="ct-settings-card">
         <header><div><p className="content-settings-kicker">EQUIPE DO CT</p><h3>Professores</h3></div>{profile?.role === 'dono' && <button className="content-primary-button" onClick={() => { setActivationLink(null); setShowInvite(true) }} type="button"><UserPlus size={15} /> Convidar professor</button>}</header>
         {teachers.length === 0 ? <p className="content-list-empty">Nenhum professor cadastrado.</p> : (
@@ -331,6 +422,11 @@ export function AdminSettingsPage() {
           onInvited={(link) => { setActivationLink(link); setCopied(false); setRefreshKey((key) => key + 1) }}
         />
       )}
+      <section aria-label="Informações legais e cookies" className="ct-settings-card legal-settings-links">
+        <h3>Privacidade e conformidade</h3>
+        <LegalFooterLinks />
+        <CookiePreferencesButton />
+      </section>
     </div>
   )
 }
