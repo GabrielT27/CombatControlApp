@@ -140,6 +140,54 @@ function RequirePlatformAdmin() {
   return <Outlet />
 }
 
+function PlatformHomeRedirect() {
+  const { profile, session, loading: authLoading } = useAuth()
+  const [attempt, setAttempt] = useState(0)
+  const [check, setCheck] = useState<
+    { status: 'checking' }
+    | { status: 'resolved'; isPlatformAdmin: boolean }
+    | { status: 'error'; message: string }
+  >({ status: 'checking' })
+
+  useEffect(() => {
+    if (authLoading || !session) return
+    let active = true
+    setCheck({ status: 'checking' })
+    void supabase.rpc('is_platform_admin').then(({ data, error }) => {
+      if (!active) return
+      if (error) setCheck({ status: 'error', message: error.message })
+      else setCheck({ status: 'resolved', isPlatformAdmin: data })
+    }).catch((error: unknown) => {
+      if (active) {
+        setCheck({
+          status: 'error',
+          message: error instanceof Error ? error.message : 'Não foi possível verificar a autorização.',
+        })
+      }
+    })
+    return () => { active = false }
+  }, [attempt, authLoading, session?.user.id])
+
+  if (authLoading || check.status === 'checking') return <SplashScreen />
+  if (!session) return <Navigate replace to="/login" />
+  if (check.status === 'error') {
+    return (
+      <main className="subscription-gate">
+        <section className="subscription-gate-card" role="alert">
+          <h1>Não foi possível verificar o acesso</h1>
+          <p>{check.message}</p>
+          <button className="primary-button" onClick={() => setAttempt((value) => value + 1)} type="button">
+            Tentar novamente
+          </button>
+        </section>
+      </main>
+    )
+  }
+  if (check.isPlatformAdmin) return <Navigate replace to="/super-admin" />
+  if (!profile) return <ProfileRequired />
+  return <Navigate replace to={getRoleHome(profile.role)} />
+}
+
 function SuspendedAccessPage() {
   const { signOut } = useAuth()
   const navigate = useNavigate()
@@ -232,7 +280,7 @@ function RequireRoles({ allowed }: { allowed: Array<'dono' | 'professor' | 'alun
 }
 
 function StartRedirect() {
-  const { session, profile, loading } = useAuth()
+  const { session, loading } = useAuth()
   const location = useLocation()
   const callbackParams = new URLSearchParams(location.hash.slice(1))
   const callbackType = callbackParams.get('type')
@@ -250,15 +298,13 @@ function StartRedirect() {
   }
   if (loading) return <SplashScreen />
   if (!session) return <Navigate replace to="/login" />
-  if (!profile) return <ProfileRequired />
-  return <Navigate replace to={getRoleHome(profile.role)} />
+  return <PlatformHomeRedirect />
 }
 
 function PublicOnly() {
-  const { session, profile, loading } = useAuth()
+  const { session, loading } = useAuth()
   if (loading) return <SplashScreen />
-  if (session && profile) return <Navigate replace to={getRoleHome(profile.role)} />
-  if (session && !profile) return <ProfileRequired />
+  if (session) return <PlatformHomeRedirect />
   return <Outlet />
 }
 
