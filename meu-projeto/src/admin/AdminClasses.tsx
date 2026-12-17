@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { CalendarDays, Check, ClipboardCheck, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react'
+import { CalendarDays, Camera, Check, ClipboardCheck, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
 import { supabase } from '../lib/supabase'
 import type { Database } from '../lib/database.types'
+import { PhotoAttendance } from './PhotoAttendance'
 import './AdminClasses.css'
 
 type ClassRow = Database['public']['Tables']['turmas']['Row']
-type Student = Pick<Database['public']['Tables']['alunos']['Row'], 'id' | 'nome' | 'modalidade' | 'status'>
+type Student = Pick<Database['public']['Tables']['alunos']['Row'], 'id' | 'nome' | 'modalidade' | 'status' | 'consentimento_imagem'>
 type Teacher = Pick<Database['public']['Tables']['perfis']['Row'], 'id' | 'nome'>
 type ClassForm = Pick<ClassRow, 'nome' | 'modalidade' | 'dias_semana' | 'horario_inicio' | 'horario_fim' | 'professor_id'>
+type CTFeatures = Pick<Database['public']['Tables']['cts']['Row'], 'tem_chamada_foto'>
 
 const weekdays = [
   ['segunda', 'Seg'],
@@ -44,11 +46,13 @@ export function AdminClassesPage() {
   const [students, setStudents] = useState<Student[]>([])
   const [teachers, setTeachers] = useState<Teacher[]>([])
   const [modalities, setModalities] = useState<string[]>([])
+  const [features, setFeatures] = useState<CTFeatures>({ tem_chamada_foto: false })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [refreshKey, setRefreshKey] = useState(0)
   const [editor, setEditor] = useState<ClassRow | null | undefined>(undefined)
   const [attendanceClass, setAttendanceClass] = useState<ClassRow | null>(null)
+  const [photoClass, setPhotoClass] = useState<ClassRow | null>(null)
 
   useEffect(() => {
     let active = true
@@ -63,11 +67,11 @@ export function AdminClassesPage() {
       try {
         const [classResult, studentResult, teacherResult, ctResult] = await Promise.all([
           supabase.from('turmas').select('*').eq('ct_id', profile.ct_id).order('horario_inicio'),
-          supabase.from('alunos').select('id, nome, modalidade, status')
+          supabase.from('alunos').select('id, nome, modalidade, status, consentimento_imagem')
             .eq('ct_id', profile.ct_id).eq('status', 'ativo').order('nome'),
           supabase.from('perfis').select('id, nome').eq('ct_id', profile.ct_id)
             .in('role', ['dono', 'professor']).order('nome'),
-          supabase.from('cts').select('modalidades_ativas').eq('id', profile.ct_id).single(),
+          supabase.from('cts').select('modalidades_ativas, tem_chamada_foto').eq('id', profile.ct_id).single(),
         ])
         if (classResult.error) throw classResult.error
         if (studentResult.error) throw studentResult.error
@@ -78,6 +82,7 @@ export function AdminClassesPage() {
           setStudents(studentResult.data)
           setTeachers(teacherResult.data)
           setModalities(ctResult.data.modalidades_ativas)
+          setFeatures({ tem_chamada_foto: ctResult.data.tem_chamada_foto })
         }
       } catch (loadError) {
         if (active) setError(messageFromError(loadError))
@@ -152,6 +157,7 @@ export function AdminClassesPage() {
                       <span className="classes-teacher">{teachers.find((teacher) => teacher.id === item.professor_id)?.nome ?? 'Professor não definido'}</span>
                       <div className="classes-actions">
                         <button aria-label={`Fazer chamada de ${item.nome}`} onClick={() => setAttendanceClass(item)} title="Fazer chamada" type="button"><ClipboardCheck size={14} /></button>
+                        {features.tem_chamada_foto && <button aria-label={`Chamada por foto de ${item.nome}`} onClick={() => setPhotoClass(item)} title="Chamada por foto" type="button"><Camera size={14} /></button>}
                         <button aria-label={`Editar ${item.nome}`} onClick={() => setEditor(item)} title="Editar turma" type="button"><Pencil size={14} /></button>
                         <button aria-label={`Excluir ${item.nome}`} onClick={() => void deleteClass(item)} title="Excluir turma" type="button"><Trash2 size={14} /></button>
                       </div>
@@ -184,6 +190,17 @@ export function AdminClassesPage() {
           ctId={profile?.ct_id ?? ''}
           onClose={() => setAttendanceClass(null)}
           students={students.filter((student) => student.modalidade === attendanceClass.modalidade)}
+        />
+      )}
+      {photoClass && profile?.ct_id && (
+        <PhotoAttendance
+          classItem={photoClass}
+          ctId={profile.ct_id}
+          onClose={() => {
+            setPhotoClass(null)
+            setRefreshKey((key) => key + 1)
+          }}
+          students={students.filter((student) => student.modalidade === photoClass.modalidade)}
         />
       )}
     </div>

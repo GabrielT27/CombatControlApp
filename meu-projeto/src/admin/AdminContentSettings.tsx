@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { BellRing, Check, Copy, Pencil, Plus, Save, Settings, Trash2, UserPlus, X } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
 import { supabase } from '../lib/supabase'
+import { resolveAnnouncementImage } from '../lib/announcementImage'
 import type { Database, Json } from '../lib/database.types'
 import './AdminContentSettings.css'
 
@@ -30,6 +31,7 @@ function messageFromError(error: unknown) {
 export function AdminAnnouncementsPage() {
   const { profile } = useAuth()
   const [items, setItems] = useState<Announcement[]>([])
+  const [imageUrls, setImageUrls] = useState<Record<string, string | null>>({})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [refreshKey, setRefreshKey] = useState(0)
@@ -48,9 +50,24 @@ export function AdminAnnouncementsPage() {
       const { data, error: loadError } = await supabase.from('comunicados').select('*')
         .eq('ct_id', profile.ct_id).order('fixado', { ascending: false })
         .order('created_at', { ascending: false })
+      if (loadError) {
+        if (active) {
+          setError(messageFromError(loadError))
+          setLoading(false)
+        }
+        return
+      }
+      const signedImages = await Promise.all(data.map(async (item) => {
+        try {
+          return [item.id, await resolveAnnouncementImage(item.imagem_url)] as const
+        } catch (imageError) {
+          if (active) setError(`Imagem do comunicado "${item.titulo}": ${messageFromError(imageError)}`)
+          return [item.id, null] as const
+        }
+      }))
       if (active) {
-        if (loadError) setError(messageFromError(loadError))
-        else setItems(data)
+        setItems(data)
+        setImageUrls(Object.fromEntries(signedImages))
         setLoading(false)
       }
     }
@@ -80,7 +97,7 @@ export function AdminAnnouncementsPage() {
         <section className="announcement-list">
           {items.map((item) => (
             <article className="announcement-card" key={item.id}>
-              {item.imagem_url && <img alt="" src={item.imagem_url} />}
+              {imageUrls[item.id] && <img alt="" src={imageUrls[item.id] ?? undefined} />}
               <div className="announcement-copy">
                 <div className="announcement-badges">
                   {item.fixado && <span className="announcement-pinned">FIXADO</span>}
@@ -161,7 +178,7 @@ function AnnouncementEditor({
         <form onSubmit={(event) => void submit(event)}>
           <label>Título<input maxLength={140} onChange={(event) => setForm({ ...form, titulo: event.target.value })} required value={form.titulo} /></label>
           <label>Conteúdo<textarea maxLength={5000} onChange={(event) => setForm({ ...form, conteudo: event.target.value })} required rows={6} value={form.conteudo} /></label>
-          <label>Imagem (URL)<input onChange={(event) => setForm({ ...form, imagem_url: event.target.value })} placeholder="https://" type="url" value={form.imagem_url ?? ''} /></label>
+          <label>Imagem (URL ou arquivo privado)<input onChange={(event) => setForm({ ...form, imagem_url: event.target.value })} placeholder="https:// ou caminho da foto no CT" type="text" value={form.imagem_url ?? ''} /></label>
           <label>Data do evento<input onChange={(event) => setForm({ ...form, data_evento: event.target.value || null })} type="date" value={form.data_evento ?? ''} /></label>
           <label className="content-checkbox"><input checked={form.fixado} onChange={(event) => setForm({ ...form, fixado: event.target.checked })} type="checkbox" /> Fixar comunicado no topo</label>
           {error && <p className="content-alert" role="alert">{error}</p>}

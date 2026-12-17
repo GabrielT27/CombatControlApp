@@ -310,6 +310,42 @@
   cursor: not-allowed;
 }
 
+.student-biometric-section {
+  display: grid;
+  gap: 8px;
+  padding: 11px;
+  background: #202020;
+  border: 1px solid #353535;
+  border-radius: 8px;
+}
+
+.student-biometric-consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: #ddd;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.student-biometric-consent input {
+  margin-top: 2px;
+  accent-color: #ed0f0f;
+}
+
+.student-biometric-consent span {
+  display: grid;
+  gap: 4px;
+}
+
+.student-biometric-consent small,
+.student-biometric-note {
+  margin: 0;
+  color: #999;
+  font-size: 9px;
+  line-height: 1.5;
+}
+
 .students-back-link {
   display: inline-flex;
   align-items: center;

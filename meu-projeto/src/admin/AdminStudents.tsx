@@ -13,6 +13,7 @@ import {
 import { useAuth } from '../auth/AuthProvider'
 import { supabase } from '../lib/supabase'
 import type { Database, Json } from '../lib/database.types'
+import { FaceCapture } from './FaceCapture'
 import './AdminStudents.css'
 
 type Student = Pick<
@@ -31,6 +32,9 @@ type Student = Pick<
   | 'frequencia_semanal_meta'
   | 'status'
   | 'termo_aptidao_fisica'
+  | 'consentimento_biometria'
+  | 'consentimento_biometria_em'
+  | 'consentimento_imagem'
   | 'created_at'
 >
 type Attendance = Database['public']['Tables']['presencas']['Row']
@@ -165,6 +169,9 @@ function StudentEditor({
 }) {
   const { profile } = useAuth()
   const [form, setForm] = useState<StudentForm>(() => buildForm(student ?? undefined))
+  const [biometricConsent, setBiometricConsent] = useState(student?.consentimento_biometria ?? false)
+  const [imageConsent, setImageConsent] = useState(student?.consentimento_imagem ?? false)
+  const [faceVector, setFaceVector] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -206,6 +213,10 @@ function StudentEditor({
       setError('A data da última graduação não pode estar no futuro.')
       return
     }
+    if (biometricConsent && !student?.consentimento_biometria && !faceVector) {
+      setError('Capture o vetor facial após registrar o consentimento biométrico.')
+      return
+    }
 
     setSaving(true)
     try {
@@ -221,17 +232,28 @@ function StudentEditor({
         plano_nome: form.plano_nome.trim() || null,
         frequencia_semanal_meta: weeklyGoal,
         status: form.status,
+        consentimento_biometria: biometricConsent,
+        consentimento_biometria_em: biometricConsent
+          ? student?.consentimento_biometria_em ?? new Date().toISOString()
+          : null,
+        consentimento_imagem: imageConsent,
       }
 
+      const biometricValues = faceVector
+        ? { face_embedding: faceVector }
+        : biometricConsent
+          ? {}
+          : { face_embedding: null }
+      const payload = { ...values, ...biometricValues }
       const result = student
         ? await supabase
           .from('alunos')
-          .update(values)
+          .update(payload)
           .eq('ct_id', profile.ct_id)
           .eq('id', student.id)
         : await supabase
           .from('alunos')
-          .insert({ ...values, ct_id: profile.ct_id })
+          .insert({ ...payload, ct_id: profile.ct_id })
       if (result.error) throw result.error
       onSaved()
     } catch (saveError) {
@@ -318,6 +340,39 @@ function StudentEditor({
               </select>
             </label>
           </div>
+          <section className="student-biometric-section">
+            <label className="student-biometric-consent">
+              <input checked={imageConsent} onChange={(event) => setImageConsent(event.target.checked)} type="checkbox" />
+              <span>
+                <strong>Consentimento para uso de imagem</strong>
+                <small>Necessário para publicar fotos de aula no mural do CT. Confirme a autorização do aluno ou responsável.</small>
+              </span>
+            </label>
+          </section>
+          <section className="student-biometric-section">
+            <label className="student-biometric-consent">
+              <input
+                checked={biometricConsent}
+                onChange={(event) => {
+                  setBiometricConsent(event.target.checked)
+                  if (!event.target.checked) setFaceVector(null)
+                }}
+                type="checkbox"
+              />
+              <span>
+                <strong>Consentimento para reconhecimento facial</strong>
+                <small>O processamento ocorre neste dispositivo. Apenas o vetor facial de 128 valores será salvo no Supabase.</small>
+              </span>
+            </label>
+            {biometricConsent && (
+              <>
+                <p className="student-biometric-note">
+                  Confirme que o aluno (ou responsável) autorizou o uso biométrico. É possível revogar o consentimento aqui.
+                </p>
+                <FaceCapture onCaptured={setFaceVector} />
+              </>
+            )}
+          </section>
           {error && <p className="students-error" role="alert">{error}</p>}
           <footer className="students-modal-actions">
             <button className="students-secondary-button" disabled={saving} onClick={onClose} type="button">Cancelar</button>
@@ -356,7 +411,7 @@ export function AdminStudentsPage() {
       try {
         const [studentResult, ctResult] = await Promise.all([
           supabase.from('alunos')
-            .select('id, ct_id, nome, telefone, data_nascimento, categoria_idade, modalidade, graduacao_atual, graus_atuais, data_ultima_graduacao, plano_nome, frequencia_semanal_meta, status, termo_aptidao_fisica, created_at')
+            .select('id, ct_id, nome, telefone, data_nascimento, categoria_idade, modalidade, graduacao_atual, graus_atuais, data_ultima_graduacao, plano_nome, frequencia_semanal_meta, status, termo_aptidao_fisica, consentimento_biometria, consentimento_biometria_em, consentimento_imagem, created_at')
             .eq('ct_id', profile.ct_id)
             .order('nome', { ascending: true }),
           supabase.from('cts')

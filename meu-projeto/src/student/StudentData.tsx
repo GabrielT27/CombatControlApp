@@ -10,6 +10,7 @@ import {
 } from 'react'
 import { useAuth } from '../auth/AuthProvider'
 import { supabase } from '../lib/supabase'
+import { resolveAnnouncementImage } from '../lib/announcementImage'
 import type { Database } from '../lib/database.types'
 
 type AlunoRow = Database['public']['Tables']['alunos']['Row']
@@ -181,13 +182,25 @@ export function StudentDataProvider({ children }: { children: ReactNode }) {
       if (feesResult.error) warnings.push(`Mensalidades: ${feesResult.error.message}`)
       if (workoutsResult.error) warnings.push(`Treinos: ${workoutsResult.error.message}`)
 
+      const announcements = await Promise.all((announcementsResult.data ?? []).map(async (announcement) => {
+        try {
+          return {
+            ...announcement,
+            imagem_url: await resolveAnnouncementImage(announcement.imagem_url),
+          }
+        } catch (imageError) {
+          warnings.push(`Imagem do comunicado "${announcement.titulo}": ${messageFromError(imageError)}`)
+          return { ...announcement, imagem_url: null }
+        }
+      }))
+
       if (mounted.current) {
         setData({
           student,
           ct,
           attendance: attendanceResult.data ?? [],
           classes: classesResult.data ?? [],
-          announcements: announcementsResult.data ?? [],
+          announcements,
           graduations: graduationsResult.data ?? [],
           fees: feesResult.data ?? [],
           workouts: workoutsResult.data ?? [],
