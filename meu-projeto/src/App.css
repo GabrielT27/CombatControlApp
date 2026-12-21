@@ -573,6 +573,7 @@ button {
 .student-avatar {
   width: 36px;
   height: 36px;
+  overflow: hidden;
 }
 
 .student-avatar img,
@@ -584,8 +585,11 @@ button {
 }
 
 .student-avatar img {
+  display: block;
   grid-column: 1;
   grid-row: 1;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .student-identity-copy {

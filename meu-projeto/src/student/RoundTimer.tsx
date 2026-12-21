@@ -174,8 +174,30 @@ export function RoundTimerProvider({ children }: { children: ReactNode }) {
   const [summary, setSummary] = useState<WorkoutSummary | null>(null)
   const [feedbackError, setFeedbackError] = useState<string | null>(null)
   const audioContext = useRef<AudioContext | null>(null)
+  const speechVoice = useRef<SpeechSynthesisVoice | null>(null)
+  const sequenceTimeout = useRef<number | null>(null)
   const finishing = useRef(false)
   const levelRef = useRef(level)
+
+  useEffect(() => {
+    if (!('speechSynthesis' in window)) return
+
+    const updateVoice = () => {
+      const voices = window.speechSynthesis.getVoices()
+      speechVoice.current = voices.find((voice) => voice.lang.toLowerCase().startsWith('pt-br'))
+        ?? voices.find((voice) => voice.lang.toLowerCase().startsWith('pt'))
+        ?? null
+    }
+
+    updateVoice()
+    window.speechSynthesis.addEventListener('voiceschanged', updateVoice)
+    return () => window.speechSynthesis.removeEventListener('voiceschanged', updateVoice)
+  }, [])
+
+  useEffect(() => () => {
+    if (sequenceTimeout.current !== null) window.clearTimeout(sequenceTimeout.current)
+    window.speechSynthesis?.cancel()
+  }, [])
 
   useEffect(() => {
     levelRef.current = level
@@ -218,7 +240,10 @@ export function RoundTimerProvider({ children }: { children: ReactNode }) {
       }
       if ('speechSynthesis' in window) {
         window.speechSynthesis.cancel()
-        window.speechSynthesis.getVoices()
+        const voices = window.speechSynthesis.getVoices()
+        speechVoice.current = voices.find((voice) => voice.lang.toLowerCase().startsWith('pt-br'))
+          ?? voices.find((voice) => voice.lang.toLowerCase().startsWith('pt'))
+          ?? speechVoice.current
         const warmup = new SpeechSynthesisUtterance(' ')
         warmup.lang = 'pt-BR'
         warmup.volume = 0
@@ -240,37 +265,40 @@ export function RoundTimerProvider({ children }: { children: ReactNode }) {
         void context.resume().catch(() => setFeedbackError('O áudio não está disponível neste navegador ou dispositivo.'))
       }
       setFeedbackError(null)
+      const filter = context.createBiquadFilter()
+      filter.type = 'lowpass'
+      filter.frequency.setValueAtTime(4600, context.currentTime)
+      filter.Q.setValueAtTime(0.7, context.currentTime)
+      const output = context.createGain()
+      output.gain.setValueAtTime(0.58, context.currentTime)
+      filter.connect(output)
+      output.connect(context.destination)
+
       for (let index = 0; index < count; index += 1) {
-        const startAt = context.currentTime + index * 0.19
-        const master = context.createGain()
-        const distortion = context.createWaveShaper()
-        const curve = new Float32Array(256)
-        for (let sample = 0; sample < curve.length; sample += 1) {
-          const x = (sample * 2) / (curve.length - 1) - 1
-          curve[sample] = Math.tanh(x * 1.7)
-        }
-        distortion.curve = curve
-        distortion.oversample = '2x'
-        master.gain.setValueAtTime(0.42, startAt)
-        master.connect(distortion)
-        distortion.connect(context.destination)
-        const decay = count === 2 ? 0.22 : 2.15
-        const partials = [220, 329.6, 440.5, 554.4, 659.3, 830.6]
-        partials.forEach((frequency, partial) => {
+        const startAt = context.currentTime + index * 0.2
+        const strike = context.createGain()
+        strike.gain.setValueAtTime(0.0001, startAt)
+        strike.gain.exponentialRampToValueAtTime(0.34, startAt + 0.005)
+        strike.gain.exponentialRampToValueAtTime(0.0001, startAt + 1.5)
+        strike.connect(filter)
+
+        const partials = [
+          { frequency: 900, gain: 0.72 },
+          { frequency: 1890, gain: 0.38 },
+          { frequency: 3060, gain: 0.22 },
+          { frequency: 4320, gain: 0.11 },
+        ]
+        partials.forEach(({ frequency, gain: amplitude }, partial) => {
           const oscillator = context.createOscillator()
-          const gain = context.createGain()
-          oscillator.type = partial === 0 ? 'triangle' : 'sine'
-          oscillator.frequency.setValueAtTime(frequency * (index % 2 === 0 ? 1 : 0.94), startAt)
-          gain.gain.setValueAtTime(0.0001, startAt)
-          gain.gain.exponentialRampToValueAtTime(0.22 / (partial + 1), startAt + 0.018)
-          gain.gain.exponentialRampToValueAtTime(0.0001, startAt + decay)
-          oscillator.connect(gain)
-          gain.connect(master)
+          const partialGain = context.createGain()
+          oscillator.type = 'sine'
+          oscillator.frequency.setValueAtTime(frequency * (index % 2 === 0 ? 1 : 1.003), startAt)
+          partialGain.gain.setValueAtTime(amplitude / (partial === 0 ? 1 : 1.15), startAt)
+          oscillator.connect(partialGain)
+          partialGain.connect(strike)
           oscillator.start(startAt)
-          oscillator.stop(startAt + decay + 0.03)
+          oscillator.stop(startAt + 1.55)
         })
-        master.gain.setValueAtTime(0.42, startAt + 0.02)
-        master.gain.exponentialRampToValueAtTime(0.0001, startAt + decay + 0.04)
       }
     } catch {
       setFeedbackError('O áudio não está disponível neste navegador ou dispositivo.')
@@ -288,17 +316,30 @@ export function RoundTimerProvider({ children }: { children: ReactNode }) {
     utterance.lang = 'pt-BR'
     utterance.rate = 1.02
     const voices = window.speechSynthesis.getVoices()
-    utterance.voice = voices.find((voice) => voice.lang.toLowerCase().startsWith('pt-br'))
+    speechVoice.current = speechVoice.current
+      ?? voices.find((voice) => voice.lang.toLowerCase().startsWith('pt-br'))
       ?? voices.find((voice) => voice.lang.toLowerCase().startsWith('pt'))
       ?? null
+    if (speechVoice.current) utterance.voice = speechVoice.current
     window.speechSynthesis.speak(utterance)
   }, [soundMode])
 
-  const speakSequence = useCallback(() => {
+  const speakSequence = useCallback((delayMs = 0) => {
+    if (sequenceTimeout.current !== null) {
+      window.clearTimeout(sequenceTimeout.current)
+      sequenceTimeout.current = null
+    }
     if ((soundMode !== 'voice' && soundMode !== 'both') || !sequencesEnabled) return
     const nextSequence = randomSequence(modality, level)
     setSequenceText(nextSequence)
-    speakPhrase(nextSequence)
+    if (delayMs > 0) {
+      sequenceTimeout.current = window.setTimeout(() => {
+        sequenceTimeout.current = null
+        speakPhrase(nextSequence)
+      }, delayMs)
+    } else {
+      speakPhrase(nextSequence)
+    }
   }, [level, modality, sequencesEnabled, soundMode, speakPhrase])
 
   const persistSummary = useCallback(async (workout: WorkoutSummary) => {
@@ -472,7 +513,7 @@ export function RoundTimerProvider({ children }: { children: ReactNode }) {
     }
     updateTimer(next)
     playGong(1)
-    speakSequence()
+    speakSequence(500)
   }, [level, modality, playGong, restSeconds, rounds, speakSequence, unlockAudio, updateTimer, workSeconds])
 
   const testAudio = useCallback(() => {
@@ -483,11 +524,21 @@ export function RoundTimerProvider({ children }: { children: ReactNode }) {
 
   const pause = useCallback(() => {
     const current = timerRef.current
-    if (current.status === 'running') updateTimer({ ...current, status: 'paused' })
+    if (current.status === 'running') {
+      if (sequenceTimeout.current !== null) {
+        window.clearTimeout(sequenceTimeout.current)
+        sequenceTimeout.current = null
+      }
+      updateTimer({ ...current, status: 'paused' })
+    }
   }, [updateTimer])
 
   const reset = useCallback(() => {
     finishing.current = false
+    if (sequenceTimeout.current !== null) {
+      window.clearTimeout(sequenceTimeout.current)
+      sequenceTimeout.current = null
+    }
     window.speechSynthesis?.cancel()
     setSummary(null)
     updateTimer({
