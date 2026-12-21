@@ -51,6 +51,21 @@ function initials(name: string) {
     .join('')
 }
 
+function errorDetails(error: unknown) {
+  if (typeof error === 'string') return error
+  if (error && typeof error === 'object') {
+    const record = error as Record<string, unknown>
+    const parts = ['message', 'details', 'hint', 'code', 'statusCode']
+      .map((key) => record[key])
+      .filter((value): value is string | number => typeof value === 'string' || typeof value === 'number')
+      .map(String)
+      .filter((value, index, values) => value.length > 0 && values.indexOf(value) === index)
+    if (parts.length > 0) return parts.join(' · ')
+  }
+  if (error instanceof Error) return error.message
+  return 'Erro inesperado sem detalhes fornecidos pelo serviço.'
+}
+
 function PageHeader({ title, eyebrow, children }: PageProps) {
   return (
     <header className="student-page-header">
@@ -202,6 +217,7 @@ function StudentIdentity() {
     setSavingAvatar(true)
     setAvatarError(null)
     setAvatarNotice(null)
+    let saveStage = 'upload do bucket student-avatars'
     try {
       const extension = selectedAvatar.type === 'image/png' ? 'png'
         : selectedAvatar.type === 'image/webp' ? 'webp' : 'jpg'
@@ -211,10 +227,11 @@ function StudentIdentity() {
         .upload(objectPath, selectedAvatar, {
           cacheControl: '3600',
           contentType: selectedAvatar.type,
-          upsert: false,
+          upsert: true,
         })
       if (uploadError) throw uploadError
       const { data: { publicUrl } } = supabase.storage.from('student-avatars').getPublicUrl(objectPath)
+      saveStage = 'atualização do registro do aluno'
       const { error: updateError } = await supabase.rpc('update_my_student_avatar', {
         p_avatar_url: publicUrl,
       })
@@ -225,7 +242,21 @@ function StudentIdentity() {
       if (fileInput.current) fileInput.current.value = ''
       setAvatarNotice('Foto de perfil atualizada.')
     } catch (saveError) {
-      setAvatarError(saveError instanceof Error ? saveError.message : 'Não foi possível salvar a foto.')
+      const details = errorDetails(saveError)
+      const normalizedError = details.toLocaleLowerCase('pt-BR')
+      const remediation = normalizedError.includes('bucket not found')
+        || normalizedError.includes('student-avatars')
+        && normalizedError.includes('not found')
+        ? ' Confirme que a migration 20261217190000_student_avatar_and_biometric_security.sql foi aplicada.'
+        : normalizedError.includes('row-level security')
+          || normalizedError.includes('permission denied')
+          ? ' Verifique as permissões de SELECT, INSERT e UPDATE do bucket e a policy do Storage para a pasta do usuário.'
+          : normalizedError.includes('pgrst202')
+            || normalizedError.includes('function')
+            && normalizedError.includes('not found')
+            ? ' Aplique a migration 20261217190000_student_avatar_and_biometric_security.sql para criar a RPC de perfil.'
+            : ''
+      setAvatarError(`Falha na ${saveStage}: ${details}.${remediation}`)
     } finally {
       setSavingAvatar(false)
     }
@@ -1026,9 +1057,6 @@ function StudentProfilePage() {
             )}
           </div>
         )}
-        <NavLink className="profile-action-link" to="/aluno/agenda">
-          Ver agenda de pagamentos <ArrowRight size={15} />
-        </NavLink>
       </section>
       <section aria-labelledby="privacy-controls-title" className="profile-section">
         <div className="section-title-row">

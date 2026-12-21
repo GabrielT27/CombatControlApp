@@ -390,7 +390,7 @@ export function RoundTimerProvider({ children }: { children: ReactNode }) {
         const next = { ...current, remaining: current.remaining - 1, elapsed }
         updateTimer(next)
 
-        if (current.phase === 'work' && current.remaining === 11) playGong(2)
+        if (current.phase === 'work' && current.remaining > 10 && next.remaining <= 10) playGong(1)
         if (
           current.phase === 'work'
           && current.remaining > 1
@@ -419,6 +419,7 @@ export function RoundTimerProvider({ children }: { children: ReactNode }) {
             elapsed,
             completedRounds,
           })
+          speakSequence()
           return
         }
 
@@ -440,6 +441,7 @@ export function RoundTimerProvider({ children }: { children: ReactNode }) {
         remaining: current.workSeconds,
         elapsed,
       })
+      speakSequence()
     }, 1000)
 
     return () => window.clearInterval(intervalId)
@@ -470,7 +472,8 @@ export function RoundTimerProvider({ children }: { children: ReactNode }) {
     }
     updateTimer(next)
     playGong(1)
-  }, [level, modality, playGong, restSeconds, rounds, unlockAudio, updateTimer, workSeconds])
+    speakSequence()
+  }, [level, modality, playGong, restSeconds, rounds, speakSequence, unlockAudio, updateTimer, workSeconds])
 
   const testAudio = useCallback(() => {
     unlockAudio()
