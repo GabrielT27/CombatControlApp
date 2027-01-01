@@ -35,16 +35,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const sessionRef = useRef<Session | null>(null)
+  const profileRef = useRef<Profile | null>(null)
   const sessionVersion = useRef(0)
 
   const refreshProfile = useCallback(async (userId?: string) => {
     const id = userId ?? sessionRef.current?.user.id
     if (!id) {
+      profileRef.current = null
       setProfile(null)
       return null
     }
 
-    setLoading(true)
+    const shouldShowLoading = profileRef.current?.id !== id
+    const sessionAtStart = sessionRef.current
+    if (shouldShowLoading) setLoading(true)
     setError(null)
 
     try {
@@ -61,14 +65,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         )
       }
 
+      if (
+        sessionRef.current !== sessionAtStart
+        && sessionRef.current?.user.id !== id
+      ) return null
+
+      profileRef.current = data
       setProfile(data)
       return data
     } catch (profileError) {
-      setProfile(null)
-      setError(messageFromError(profileError))
+      if (sessionRef.current?.user.id === id) {
+        if (profileRef.current?.id !== id) {
+          profileRef.current = null
+          setProfile(null)
+        }
+        setError(messageFromError(profileError))
+      }
       throw profileError
     } finally {
-      setLoading(false)
+      if (shouldShowLoading && sessionRef.current?.user.id === id) setLoading(false)
     }
   }, [])
 
@@ -76,17 +91,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let active = true
 
     const applySession = (nextSession: Session | null) => {
+      const currentUserId = sessionRef.current?.user.id
       const version = sessionVersion.current + 1
       sessionVersion.current = version
       sessionRef.current = nextSession
       setSession(nextSession)
 
       if (!nextSession) {
+        profileRef.current = null
         setProfile(null)
         setError(null)
         setLoading(false)
         return
       }
+
+      const sameUser = currentUserId === nextSession.user.id
+      const profileAlreadyLoaded = profileRef.current?.id === nextSession.user.id
+      if (!sameUser) {
+        profileRef.current = null
+        setProfile(null)
+      }
+      if (sameUser && profileAlreadyLoaded) return
 
       setLoading(true)
       window.setTimeout(() => {
