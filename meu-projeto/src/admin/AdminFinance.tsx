@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
+import { getErrorMessage } from '../lib/errors'
 import { supabase } from '../lib/supabase'
 import type { Database } from '../lib/database.types'
 import './AdminFinance.css'
@@ -50,10 +51,6 @@ function localDate(date: Date) {
 
 function dateLabel(value: string) {
   return new Date(`${value}T12:00:00`).toLocaleDateString('pt-BR')
-}
-
-function errorMessage(error: unknown) {
-  return error instanceof Error ? error.message : 'Não foi possível concluir a operação.'
 }
 
 function feeStatus(fee: Fee, today: string) {
@@ -388,7 +385,7 @@ export function AdminFinancePage() {
         setSales(salesResult.data)
         setStudents(studentsResult.data)
       } catch (error) {
-        if (active) setLoadError(errorMessage(error))
+        if (active) setLoadError(getErrorMessage(error))
       } finally {
         if (active) setLoading(false)
       }
@@ -473,7 +470,7 @@ export function AdminFinancePage() {
         : item))
       setNotice('Mensalidade marcada como paga.')
     } catch (error) {
-      setActionError(errorMessage(error))
+      setActionError(getErrorMessage(error))
     } finally {
       setSettlingId(null)
     }
@@ -534,7 +531,7 @@ export function AdminFinancePage() {
       }
       setDialog(null)
     } catch (error) {
-      setActionError(errorMessage(error))
+      setActionError(getErrorMessage(error))
     } finally {
       setSaving(false)
     }

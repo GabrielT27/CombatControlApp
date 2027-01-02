@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Archive, CalendarDays, Camera, Check, ClipboardCheck, Pencil, Plus, RefreshCw, X } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
+import { getErrorMessage } from '../lib/errors'
 import { supabase } from '../lib/supabase'
 import type { Database } from '../lib/database.types'
 import { PhotoAttendance } from './PhotoAttendance'
@@ -29,10 +30,6 @@ const emptyForm: ClassForm = {
   horario_inicio: '18:00',
   horario_fim: '19:00',
   professor_id: null,
-}
-
-function messageFromError(error: unknown) {
-  return error instanceof Error ? error.message : 'Não foi possível concluir a operação.'
 }
 
 function todayDate() {
@@ -85,7 +82,7 @@ export function AdminClassesPage() {
           setFeatures({ tem_chamada_foto: ctResult.data.tem_chamada_foto })
         }
       } catch (loadError) {
-        if (active) setError(messageFromError(loadError))
+        if (active) setError(getErrorMessage(loadError))
       } finally {
         if (active) setLoading(false)
       }
@@ -114,7 +111,7 @@ export function AdminClassesPage() {
     const { error: archiveError } = await supabase.from('turmas')
       .update({ ativa: false }).eq('id', item.id).eq('ct_id', profile?.ct_id ?? '')
     if (archiveError) {
-      setError(messageFromError(archiveError))
+      setError(getErrorMessage(archiveError))
       return
     }
     setRefreshKey((key) => key + 1)
@@ -259,7 +256,7 @@ function ClassEditor({
       if (result.error) throw result.error
       onSaved()
     } catch (saveError) {
-      setError(messageFromError(saveError))
+      setError(getErrorMessage(saveError))
     } finally {
       setBusy(false)
     }
@@ -317,7 +314,7 @@ function AttendanceSheet({
       const { data, error: loadError } = await supabase.from('presencas')
         .select('aluno_id').eq('ct_id', ctId).eq('turma_id', classItem.id).eq('data', date)
       if (loadError) {
-        if (active) setError(messageFromError(loadError))
+        if (active) setError(getErrorMessage(loadError))
       } else if (active) {
         setPresentIds(new Set(data.map((row) => row.aluno_id)))
       }
@@ -339,9 +336,7 @@ function AttendanceSheet({
       metodo: 'manual',
     }, { onConflict: 'aluno_id,turma_id,data', ignoreDuplicates: true })
     if (insertError) {
-      setError(insertError.code === '23505'
-        ? 'A presença deste aluno nesta turma já foi registrada.'
-        : messageFromError(insertError))
+      setError(getErrorMessage(insertError))
     } else {
       setPresentIds((current) => new Set(current).add(studentId))
     }

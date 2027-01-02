@@ -16,6 +16,7 @@ import {
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
 import { Brand } from '../components/Brand'
+import { getErrorMessage } from '../lib/errors'
 import './AdminShell.css'
 
 const navigation = [
@@ -40,7 +41,7 @@ export function AdminShell() {
     try {
       await signOut()
     } catch (error) {
-      setSignOutError(error instanceof Error ? error.message : 'Não foi possível sair da conta.')
+      setSignOutError(getErrorMessage(error, 'Não foi possível sair da conta.'))
     }
   }
 

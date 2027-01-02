@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react'
 import type { Session } from '@supabase/supabase-js'
+import { getErrorMessage } from '../lib/errors'
 import { supabase } from '../lib/supabase'
 import type { Database } from '../lib/database.types'
 
@@ -24,10 +25,6 @@ type AuthContextValue = {
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
-
-function messageFromError(error: unknown) {
-  return error instanceof Error ? error.message : 'Ocorreu um erro inesperado.'
-}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
@@ -79,7 +76,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           profileRef.current = null
           setProfile(null)
         }
-        setError(messageFromError(profileError))
+        setError(getErrorMessage(profileError, 'Ocorreu um erro inesperado.'))
       }
       throw profileError
     } finally {
@@ -136,7 +133,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .then(({ data, error: sessionError }) => {
         if (!active) return
         if (sessionError) {
-          setError(sessionError.message)
+          setError(getErrorMessage(sessionError, 'Ocorreu um erro inesperado.'))
           setLoading(false)
           return
         }
@@ -144,7 +141,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       })
       .catch((sessionError: unknown) => {
         if (!active) return
-        setError(messageFromError(sessionError))
+        setError(getErrorMessage(sessionError, 'Ocorreu um erro inesperado.'))
         setLoading(false)
       })
 

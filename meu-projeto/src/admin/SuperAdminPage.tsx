@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { LogOut, Search, X } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
+import { getErrorMessage } from '../lib/errors'
 import { supabase } from '../lib/supabase'
 import type { Database } from '../lib/database.types'
 import './SuperAdminPage.css'
@@ -56,10 +57,6 @@ const statusNames: Record<SubscriptionStatus, string> = {
   suspenso: 'Suspenso',
 }
 
-function messageFromError(error: unknown) {
-  return error instanceof Error ? error.message : 'Não foi possível concluir a operação.'
-}
-
 function formatCurrency(value: number) {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value)
 }
@@ -108,13 +105,13 @@ export function SuperAdminPage() {
       setLoadError(null)
       const { data, error } = await supabase.rpc('get_platform_ct_overview')
       if (!active) return
-      if (error) setLoadError(messageFromError(error))
+      if (error) setLoadError(getErrorMessage(error))
       else setCts(data)
       setLoading(false)
     }
     void loadCts().catch((error: unknown) => {
       if (active) {
-        setLoadError(messageFromError(error))
+        setLoadError(getErrorMessage(error))
         setLoading(false)
       }
     })
@@ -216,7 +213,7 @@ export function SuperAdminPage() {
       setDraft(null)
       setRefreshKey((key) => key + 1)
     } catch (error) {
-      setSaveError(messageFromError(error))
+      setSaveError(getErrorMessage(error))
     } finally {
       setSaving(false)
     }
@@ -227,7 +224,7 @@ export function SuperAdminPage() {
       await signOut()
       navigate('/login', { replace: true })
     } catch (error) {
-      setLoadError(messageFromError(error))
+      setLoadError(getErrorMessage(error))
     }
   }
 

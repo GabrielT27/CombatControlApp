@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useNavigat
 import { AuthProvider, getRoleHome, useAuth } from './auth/AuthProvider'
 import { Brand, SplashScreen } from './components/Brand'
 import { CookieBanner, CookieConsentProvider } from './components/CookieConsent'
+import { getErrorMessage } from './lib/errors'
 import { supabase } from './lib/supabase'
 import { getTotemKioskOwnerId, TOTEM_KIOSK_PATH } from './lib/totemKiosk'
 import './App.css'
@@ -107,7 +108,7 @@ function AccountOnboarding({
       }
       throw new Error('O Supabase retornou um estado de convite desconhecido.')
     } catch (claimError) {
-      setError(claimError instanceof Error ? claimError.message : 'Não foi possível verificar o convite.')
+      setError(getErrorMessage(claimError, 'Não foi possível verificar o convite.'))
       setScreen('error')
     } finally {
       setBusy(false)
@@ -149,7 +150,7 @@ function AccountOnboarding({
         }
       } catch (claimError) {
         if (!active) return
-        setError(claimError instanceof Error ? claimError.message : 'Não foi possível verificar o convite.')
+        setError(getErrorMessage(claimError, 'Não foi possível verificar o convite.'))
         setScreen('error')
       } finally {
         if (active) setBusy(false)
@@ -172,7 +173,7 @@ function AccountOnboarding({
       if (!profile) throw new Error('O CT foi criado, mas o perfil não pôde ser carregado.')
       navigate(getRoleHome(profile.role), { replace: true })
     } catch (createError) {
-      setError(createError instanceof Error ? createError.message : 'Não foi possível criar o CT.')
+      setError(getErrorMessage(createError, 'Não foi possível criar o CT.'))
     } finally {
       setBusy(false)
     }
@@ -334,7 +335,7 @@ function ExistingInviteClaimGate() {
       if (!active) return
       checkedUser.current = userId
       if (error) {
-        setLookupError(error.message)
+        setLookupError(getErrorMessage(error, 'Não foi possível verificar convites para esta conta.'))
         return
       }
       if (data[0]?.outcome === 'confirm_transfer' || data[0]?.outcome === 'choose') {
@@ -348,7 +349,7 @@ function ExistingInviteClaimGate() {
     }, (error: unknown) => {
       if (active) {
         checkedUser.current = userId
-        setLookupError(error instanceof Error ? error.message : 'Não foi possível verificar convites para esta conta.')
+        setLookupError(getErrorMessage(error, 'Não foi possível verificar convites para esta conta.'))
       }
     })
     return () => { active = false }
@@ -392,7 +393,7 @@ function InactiveProfilePage() {
     try {
       await signOut()
     } catch (signOutError) {
-      setError(signOutError instanceof Error ? signOutError.message : 'Não foi possível encerrar a sessão.')
+      setError(getErrorMessage(signOutError, 'Não foi possível encerrar a sessão.'))
     }
   }
 
@@ -447,13 +448,13 @@ function RequirePlatformAdmin() {
     setCheck({ status: 'checking' })
     void supabase.rpc('is_platform_admin').then(({ data, error }) => {
       if (!active) return
-      if (error) setCheck({ status: 'error', message: error.message })
+      if (error) setCheck({ status: 'error', message: getErrorMessage(error, 'Não foi possível verificar a autorização.') })
       else setCheck({ status: data ? 'allowed' : 'denied' })
     }, (error: unknown) => {
       if (active) {
         setCheck({
           status: 'error',
-          message: error instanceof Error ? error.message : 'Não foi possível verificar a autorização.',
+          message: getErrorMessage(error, 'Não foi possível verificar a autorização.'),
         })
       }
     })
@@ -498,13 +499,13 @@ function PlatformHomeRedirect() {
     setCheck({ status: 'checking' })
     void supabase.rpc('is_platform_admin').then(({ data, error }) => {
       if (!active) return
-      if (error) setCheck({ status: 'error', message: error.message })
+      if (error) setCheck({ status: 'error', message: getErrorMessage(error, 'Não foi possível verificar a autorização.') })
       else setCheck({ status: 'resolved', isPlatformAdmin: data })
     }, (error: unknown) => {
       if (active) {
         setCheck({
           status: 'error',
-          message: error instanceof Error ? error.message : 'Não foi possível verificar a autorização.',
+          message: getErrorMessage(error, 'Não foi possível verificar a autorização.'),
         })
       }
     })
@@ -544,7 +545,7 @@ function SuspendedAccessPage() {
       await signOut()
       navigate('/login', { replace: true })
     } catch (signOutError) {
-      setError(signOutError instanceof Error ? signOutError.message : 'Não foi possível sair da conta.')
+      setError(getErrorMessage(signOutError, 'Não foi possível sair da conta.'))
     }
   }
 
@@ -574,7 +575,7 @@ function ExpiredSubscriptionPage() {
       await signOut()
       navigate('/login', { replace: true })
     } catch (signOutError) {
-      setError(signOutError instanceof Error ? signOutError.message : 'Não foi possível sair da conta.')
+      setError(getErrorMessage(signOutError, 'Não foi possível sair da conta.'))
     }
   }
 
@@ -609,7 +610,7 @@ function RequireActiveSubscription() {
     void supabase.rpc('get_my_subscription_status').then(({ data, error }) => {
       if (!active) return
       if (error) {
-        setCheck({ status: 'error', message: error.message })
+        setCheck({ status: 'error', message: getErrorMessage(error, 'Não foi possível verificar a assinatura do CT.') })
       } else if (data === 'trial' || data === 'ativo' || data === 'suspenso' || data === 'vencido') {
         setCheck({ status: 'ready', subscriptionStatus: data })
       } else {
@@ -619,7 +620,7 @@ function RequireActiveSubscription() {
       if (active) {
         setCheck({
           status: 'error',
-          message: error instanceof Error ? error.message : 'Não foi possível verificar a assinatura do CT.',
+          message: getErrorMessage(error, 'Não foi possível verificar a assinatura do CT.'),
         })
       }
     })

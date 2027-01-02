@@ -21,6 +21,7 @@ import {
 } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
+import { getErrorMessage } from '../lib/errors'
 import { supabase } from '../lib/supabase'
 import { useStudentData } from './StudentData'
 
@@ -423,13 +424,13 @@ export function RoundTimerProvider({ children }: { children: ReactNode }) {
       setSummary({
         ...workout,
         saved: 'failed',
-        error: insertError.message,
+        error: getErrorMessage(insertError, 'Não foi possível salvar o treino.'),
       })
     } catch (saveError) {
       setSummary({
         ...workout,
         saved: 'failed',
-        error: saveError instanceof Error ? saveError.message : 'Falha de rede ao salvar o treino.',
+        error: getErrorMessage(saveError, 'Falha de rede ao salvar o treino.'),
       })
     }
   }, [profile, student])

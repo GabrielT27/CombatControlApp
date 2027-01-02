@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ChangeEvent } from 'react'
 import { Camera, CameraOff, Check, ImagePlus, ScanFace, X } from 'lucide-react'
 import { useFaceCamera } from '../hooks/useFaceCamera'
+import { getErrorMessage } from '../lib/errors'
 import { supabase } from '../lib/supabase'
 import type { Database } from '../lib/database.types'
 import { descriptorToVector, detectFaceDescriptors } from '../lib/faceRecognition'
@@ -117,9 +118,7 @@ export function PhotoAttendance({
         URL.revokeObjectURL(image.src)
       }
     } catch (analysisError) {
-      setError(analysisError instanceof Error
-        ? analysisError.message
-        : 'Não foi possível analisar a foto.')
+      setError(getErrorMessage(analysisError, 'Não foi possível analisar a foto.'))
     } finally {
       setBusy(false)
     }
@@ -192,7 +191,7 @@ export function PhotoAttendance({
       { onConflict: 'aluno_id,turma_id,data', ignoreDuplicates: true },
     )
     if (attendanceError) {
-      setError(`Não foi possível salvar as presenças: ${attendanceError.message}`)
+      setError(`Não foi possível salvar as presenças: ${getErrorMessage(attendanceError)}`)
       setBusy(false)
       return
     }
@@ -204,7 +203,7 @@ export function PhotoAttendance({
         .from('ct-class-photos')
         .upload(imagePath, file, { contentType: file.type, upsert: false })
       if (uploadError) {
-        setError(`Presenças registradas, mas a foto não foi publicada: ${uploadError.message}`)
+        setError(`Presenças registradas, mas a foto não foi publicada: ${getErrorMessage(uploadError)}`)
         setBusy(false)
         return
       }
@@ -221,8 +220,8 @@ export function PhotoAttendance({
         const { error: cleanupError } = await supabase.storage.from('ct-class-photos').remove([imagePath])
         setError(
           cleanupError
-            ? `Presenças registradas, mas a publicação falhou (${announcementError.message}) e a foto permaneceu no armazenamento (${cleanupError.message}).`
-            : `Presenças registradas, mas não foi possível publicar no mural: ${announcementError.message}`,
+            ? `Presenças registradas, mas a publicação falhou (${getErrorMessage(announcementError)}) e a foto permaneceu no armazenamento (${getErrorMessage(cleanupError)}).`
+            : `Presenças registradas, mas não foi possível publicar no mural: ${getErrorMessage(announcementError)}`,
         )
         setBusy(false)
         return

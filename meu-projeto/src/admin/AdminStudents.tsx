@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
+import { getErrorMessage } from '../lib/errors'
 import { supabase } from '../lib/supabase'
 import type { Database, Json } from '../lib/database.types'
 import { FaceCapture } from './FaceCapture'
@@ -75,24 +76,6 @@ const emptyForm: StudentForm = {
   plano_nome: '',
   frequencia_semanal_meta: '3',
   status: 'ativo',
-}
-
-function messageFromError(error: unknown) {
-  if (error instanceof Error && error.message) return error.message
-  if (typeof error === 'object' && error !== null && 'message' in error && typeof error.message === 'string') {
-    const details = 'details' in error && typeof error.details === 'string' ? error.details : null
-    const hint = 'hint' in error && typeof error.hint === 'string' ? error.hint : null
-    const message = [error.message, details, hint].filter(Boolean).join(' — ')
-    if (
-      'code' in error
-      && error.code === '42501'
-      && error.message.includes('Facial biometrics are not enabled')
-    ) {
-      return 'O reconhecimento facial não está habilitado no plano deste CT. Consulte Configurações para verificar os recursos do plano.'
-    }
-    return message || 'Não foi possível concluir a operação.'
-  }
-  return 'Não foi possível concluir a operação.'
 }
 
 function statusLabel(status: StudentStatus) {
@@ -284,7 +267,7 @@ function StudentEditor({
       if (result.error) throw result.error
       onSaved()
     } catch (saveError) {
-      setError(messageFromError(saveError))
+      setError(getErrorMessage(saveError))
     } finally {
       setSaving(false)
     }
@@ -484,7 +467,7 @@ export function AdminStudentsPage() {
           ))
         }
       } catch (loadError) {
-        if (active) setError(messageFromError(loadError))
+        if (active) setError(getErrorMessage(loadError))
       } finally {
         if (active) setLoading(false)
       }
@@ -681,7 +664,7 @@ export function AdminStudentRecordPage() {
         }
       } catch (loadError) {
         if (active) {
-          setError(messageFromError(loadError))
+          setError(getErrorMessage(loadError))
           setStudent(null)
         }
       } finally {

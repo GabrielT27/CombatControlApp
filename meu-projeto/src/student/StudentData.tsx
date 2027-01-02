@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react'
 import { useAuth } from '../auth/AuthProvider'
+import { getErrorMessage } from '../lib/errors'
 import { supabase } from '../lib/supabase'
 import { resolveAnnouncementImage } from '../lib/announcementImage'
 import type { Database } from '../lib/database.types'
@@ -88,10 +89,6 @@ const emptyData: StudentDataPayload = {
 }
 
 const StudentDataContext = createContext<StudentDataValue | null>(null)
-
-function messageFromError(error: unknown) {
-  return error instanceof Error ? error.message : 'Não foi possível carregar os dados do aluno.'
-}
 
 export function StudentDataProvider({ children }: { children: ReactNode }) {
   const { session, profile } = useAuth()
@@ -191,12 +188,12 @@ export function StudentDataProvider({ children }: { children: ReactNode }) {
       ])
 
       const warnings: string[] = []
-      if (attendanceResult.error) warnings.push(`Presenças: ${attendanceResult.error.message}`)
-      if (classesResult.error) warnings.push(`Turmas: ${classesResult.error.message}`)
-      if (announcementsResult.error) warnings.push(`Comunicados: ${announcementsResult.error.message}`)
-      if (graduationsResult.error) warnings.push(`Graduações: ${graduationsResult.error.message}`)
-      if (feesResult.error) warnings.push(`Mensalidades: ${feesResult.error.message}`)
-      if (workoutsResult.error) warnings.push(`Treinos: ${workoutsResult.error.message}`)
+      if (attendanceResult.error) warnings.push(`Presenças: ${getErrorMessage(attendanceResult.error, 'Não foi possível carregar as presenças.')}`)
+      if (classesResult.error) warnings.push(`Turmas: ${getErrorMessage(classesResult.error, 'Não foi possível carregar as turmas.')}`)
+      if (announcementsResult.error) warnings.push(`Comunicados: ${getErrorMessage(announcementsResult.error, 'Não foi possível carregar os comunicados.')}`)
+      if (graduationsResult.error) warnings.push(`Graduações: ${getErrorMessage(graduationsResult.error, 'Não foi possível carregar as graduações.')}`)
+      if (feesResult.error) warnings.push(`Mensalidades: ${getErrorMessage(feesResult.error, 'Não foi possível carregar as mensalidades.')}`)
+      if (workoutsResult.error) warnings.push(`Treinos: ${getErrorMessage(workoutsResult.error, 'Não foi possível carregar os treinos.')}`)
 
       const announcements = await Promise.all((announcementsResult.data ?? []).map(async (announcement) => {
         try {
@@ -205,7 +202,7 @@ export function StudentDataProvider({ children }: { children: ReactNode }) {
             imagem_url: await resolveAnnouncementImage(announcement.imagem_url),
           }
         } catch (imageError) {
-          warnings.push(`Imagem do comunicado "${announcement.titulo}": ${messageFromError(imageError)}`)
+          warnings.push(`Imagem do comunicado "${announcement.titulo}": ${getErrorMessage(imageError, 'Não foi possível carregar a imagem.')}`)
           return { ...announcement, imagem_url: null }
         }
       }))
@@ -225,7 +222,7 @@ export function StudentDataProvider({ children }: { children: ReactNode }) {
       }
     } catch (loadError) {
       if (mounted.current) {
-        setError(messageFromError(loadError))
+        setError(getErrorMessage(loadError, 'Não foi possível carregar os dados do aluno.'))
         setData(emptyData)
       }
     } finally {

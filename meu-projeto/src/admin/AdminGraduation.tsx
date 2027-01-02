@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Award, ChevronDown, Medal, RefreshCw, Search, Sparkles } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
+import { getErrorMessage } from '../lib/errors'
 import { supabase } from '../lib/supabase'
 import type { Database, Json } from '../lib/database.types'
 import './AdminGraduation.css'
@@ -22,10 +23,6 @@ type Candidate = {
   nextRank: string | null
   completed: number
   ready: boolean
-}
-
-function messageFromError(error: unknown) {
-  return error instanceof Error ? error.message : 'Não foi possível concluir a operação.'
 }
 
 function mondayDate() {
@@ -104,7 +101,7 @@ export function AdminGraduationPage() {
           setRules(ctResult.data.regras_graduacao)
         }
       } catch (loadError) {
-        if (active) setError(messageFromError(loadError))
+        if (active) setError(getErrorMessage(loadError))
       } finally {
         if (active) setLoading(false)
       }
@@ -196,7 +193,7 @@ export function AdminGraduationPage() {
       p_promotions: promotions,
     })
     if (promotionError) {
-      setError(messageFromError(promotionError))
+      setError(getErrorMessage(promotionError))
       setBusy(false)
       return
     }

@@ -4,11 +4,8 @@ import { Apple, ArrowLeft, Eye, EyeOff } from 'lucide-react'
 import { Brand, SplashScreen } from '../components/Brand'
 import { LegalFooterLinks } from './LegalPages'
 import { getRoleHome, useAuth } from '../auth/AuthProvider'
+import { getErrorMessage } from '../lib/errors'
 import { supabase } from '../lib/supabase'
-
-function errorMessage(error: unknown) {
-  return error instanceof Error ? error.message : 'Não foi possível concluir a solicitação.'
-}
 
 function AuthFrame({ children }: { children: ReactNode }) {
   return (
@@ -48,7 +45,7 @@ function SocialButtons() {
       })
       if (error) throw error
     } catch (oauthError) {
-      setSocialError(errorMessage(oauthError))
+      setSocialError(getErrorMessage(oauthError, 'Não foi possível concluir a solicitação.'))
       setLoadingProvider(null)
     }
   }
@@ -111,7 +108,7 @@ export function LoginPage() {
       if (!currentProfile) throw new Error('Não foi possível carregar seu perfil.')
       navigate(getRoleHome(currentProfile.role), { replace: true })
     } catch (loginError) {
-      setError(errorMessage(loginError))
+      setError(getErrorMessage(loginError, 'Não foi possível concluir a solicitação.'))
     } finally {
       setBusy(false)
     }
@@ -134,7 +131,7 @@ export function LoginPage() {
       if (resetError) throw resetError
       setNotice('Se este e-mail estiver cadastrado, enviaremos um link de recuperação.')
     } catch (resetError) {
-      setError(errorMessage(resetError))
+      setError(getErrorMessage(resetError, 'Não foi possível concluir a solicitação.'))
     } finally {
       setBusy(false)
     }
@@ -247,7 +244,7 @@ export function SignupPage() {
       }
       navigate(getRoleHome(profileData.role), { replace: true })
     } catch (profileLoadError) {
-      setError(errorMessage(profileLoadError))
+      setError(getErrorMessage(profileLoadError, 'Não foi possível concluir a solicitação.'))
     } finally {
       setBusy(false)
     }
@@ -364,7 +361,7 @@ export function AcceptInvitePage() {
       if (!updatedProfile) throw new Error('Não foi possível carregar seu perfil de aluno.')
       navigate(getRoleHome(updatedProfile.role), { replace: true })
     } catch (inviteError) {
-      setError(errorMessage(inviteError))
+      setError(getErrorMessage(inviteError, 'Não foi possível concluir a solicitação.'))
     } finally {
       setBusy(false)
     }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth, getRoleHome } from '../auth/AuthProvider'
+import { getErrorMessage } from '../lib/errors'
 import { supabase } from '../lib/supabase'
 import {
   disableTotemKiosk,
@@ -13,10 +14,6 @@ import './TotemKioskGate.css'
 
 function isOperatorRole(role: string | undefined) {
   return role === 'dono' || role === 'professor'
-}
-
-function messageFromError(error: unknown) {
-  return error instanceof Error ? error.message : 'Não foi possível iniciar o login com Google.'
 }
 
 export function TotemKioskGate() {
@@ -81,7 +78,7 @@ export function TotemKioskGate() {
       if (error) throw error
     } catch (error) {
       window.sessionStorage.removeItem(TOTEM_KIOSK_UNLOCK_KEY)
-      setUnlockError(messageFromError(error))
+      setUnlockError(getErrorMessage(error, 'Não foi possível iniciar o login com Google.'))
       setUnlocking(false)
     }
   }

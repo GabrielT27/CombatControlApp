@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, Copy, LogOut, MessageCircle, UserPlus } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
+import { getErrorMessage } from '../lib/errors'
 import { supabase } from '../lib/supabase'
 import type { Database } from '../lib/database.types'
 
@@ -14,10 +15,6 @@ type CTPlan = Pick<
   'plano' | 'preco_mensal' | 'limite_alunos' | 'modalidades_ativas'
 >
 
-function messageFromError(error: unknown) {
-  return error instanceof Error ? error.message : 'Não foi possível concluir a operação.'
-}
-
 export function StaffDashboard() {
   const { profile, signOut } = useAuth()
   const [signOutError, setSignOutError] = useState<string | null>(null)
@@ -26,7 +23,7 @@ export function StaffDashboard() {
     try {
       await signOut()
     } catch (error) {
-      setSignOutError(messageFromError(error))
+      setSignOutError(getErrorMessage(error))
     }
   }
 
@@ -101,7 +98,7 @@ function StudentRoster() {
           setStudents(studentsResult.data)
         }
       } catch (loadError) {
-        if (active) setError(messageFromError(loadError))
+        if (active) setError(getErrorMessage(loadError))
       } finally {
         if (active) setLoading(false)
       }
@@ -254,7 +251,7 @@ export function InviteStudentPage() {
         }
         if (active) setError(null)
       } catch (loadError) {
-        if (active) setError(messageFromError(loadError))
+        if (active) setError(getErrorMessage(loadError))
       } finally {
         if (active) setLoadingModalities(false)
       }
@@ -307,7 +304,7 @@ export function InviteStudentPage() {
       if (!existingStudent) setStudentCount((count) => count + 1)
       if (!existingStudentId) setName('')
     } catch (inviteError) {
-      setError(messageFromError(inviteError))
+      setError(getErrorMessage(inviteError))
     } finally {
       setBusy(false)
     }
@@ -320,7 +317,7 @@ export function InviteStudentPage() {
       await navigator.clipboard.writeText(whatsappMessage)
       setCopied(true)
     } catch (copyError) {
-      setError(`Não foi possível copiar automaticamente: ${messageFromError(copyError)}. Selecione e copie o texto exibido.`)
+      setError(`Não foi possível copiar automaticamente: ${getErrorMessage(copyError)}. Selecione e copie o texto exibido.`)
     }
   }
 

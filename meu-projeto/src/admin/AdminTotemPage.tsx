@@ -3,6 +3,7 @@ import { Camera, CameraOff, Check, Monitor, Search, ShieldAlert, UserCheck } fro
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
 import { useFaceCamera } from '../hooks/useFaceCamera'
+import { getErrorMessage } from '../lib/errors'
 import { descriptorToVector, detectFaceDescriptors } from '../lib/faceRecognition'
 import { supabase } from '../lib/supabase'
 import { enableTotemKiosk, TOTEM_KIOSK_PATH } from '../lib/totemKiosk'
@@ -14,10 +15,6 @@ type Attendance = Pick<Database['public']['Tables']['presencas']['Row'], 'id' | 
 type ClassRow = Database['public']['Tables']['turmas']['Row']
 type FaceMatch = Database['public']['Functions']['match_aluno_face']['Returns'][number]
 type CTFeatures = Pick<Database['public']['Tables']['cts']['Row'], 'tem_totem_facial' | 'dias_tolerancia_totem'>
-
-function messageFromError(error: unknown) {
-  return error instanceof Error ? error.message : 'Não foi possível registrar a presença.'
-}
 
 function localDate() {
   const date = new Date()
@@ -94,7 +91,7 @@ export function AdminTotemPage({ kioskMode = false }: { kioskMode?: boolean }) {
       enableTotemKiosk(profile.id)
       navigate(TOTEM_KIOSK_PATH)
     } catch (storageError) {
-      setError(messageFromError(storageError))
+      setError(getErrorMessage(storageError, 'Não foi possível registrar a presença.'))
     }
   }
 
@@ -123,13 +120,13 @@ export function AdminTotemPage({ kioskMode = false }: { kioskMode?: boolean }) {
           .eq('id', profile.ct_id).single(),
       ])
       if (active) {
-        if (studentsResult.error) setError(messageFromError(studentsResult.error))
+        if (studentsResult.error) setError(getErrorMessage(studentsResult.error))
         else setStudents(studentsResult.data)
-        if (attendanceResult.error && !studentsResult.error) setError(messageFromError(attendanceResult.error))
+        if (attendanceResult.error && !studentsResult.error) setError(getErrorMessage(attendanceResult.error))
         else if (!attendanceResult.error) setTodayAttendance(attendanceResult.data)
-        if (classesResult.error && !studentsResult.error) setError(messageFromError(classesResult.error))
+        if (classesResult.error && !studentsResult.error) setError(getErrorMessage(classesResult.error))
         else if (!classesResult.error) setClasses(classesResult.data)
-        if (ctResult.error && !studentsResult.error) setError(messageFromError(ctResult.error))
+        if (ctResult.error && !studentsResult.error) setError(getErrorMessage(ctResult.error))
         else if (!ctResult.error) setFeatures(ctResult.data)
         setLoading(false)
       }
@@ -218,7 +215,7 @@ export function AdminTotemPage({ kioskMode = false }: { kioskMode?: boolean }) {
         ? `${match.nome}: mensalidade vencida além do prazo de tolerância. Procure a recepção.`
         : `${registered ? 'Presença registrada' : 'Presença já registrada'} para ${match.nome}. Bem-vindo(a)!`)
     } catch (checkinError) {
-      setError(messageFromError(checkinError))
+      setError(getErrorMessage(checkinError, 'Não foi possível registrar a presença.'))
     } finally {
       setBusyId(null)
     }
@@ -254,7 +251,7 @@ export function AdminTotemPage({ kioskMode = false }: { kioskMode?: boolean }) {
         const match = data.find((candidate) => candidate.status === 'ativo') ?? data[0]
         if (match) await processFaceMatchRef.current(match)
       } catch (scanError) {
-        if (active) setError(messageFromError(scanError))
+        if (active) setError(getErrorMessage(scanError, 'Não foi possível registrar a presença.'))
       } finally {
         processingFace.current = false
       }
@@ -288,9 +285,7 @@ export function AdminTotemPage({ kioskMode = false }: { kioskMode?: boolean }) {
         : `A presença de ${student.nome} nesta aula já foi registrada.`)
       setNoticeTone('success')
     } catch (checkinError) {
-      setError(checkinError instanceof Error && 'code' in checkinError && checkinError.code === '23505'
-        ? `A presença de ${student.nome} nesta aula já foi registrada.`
-        : messageFromError(checkinError))
+      setError(getErrorMessage(checkinError, 'Não foi possível registrar a presença.'))
     } finally {
       setBusyId(null)
     }

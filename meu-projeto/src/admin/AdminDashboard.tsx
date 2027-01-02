@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
+import { getErrorMessage } from '../lib/errors'
 import { supabase } from '../lib/supabase'
 import type { Database, Json } from '../lib/database.types'
 import './AdminDashboard.css'
@@ -218,9 +219,7 @@ export function AdminDashboardPage() {
           })
         }
       } catch (loadError) {
-        if (active) setError(
-          loadError instanceof Error ? loadError.message : 'Não foi possível carregar o painel.',
-        )
+        if (active) setError(getErrorMessage(loadError, 'Não foi possível carregar o painel.'))
       } finally {
         if (active) setLoading(false)
       }

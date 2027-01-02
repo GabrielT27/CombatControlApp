@@ -24,6 +24,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
 import { CookiePreferencesButton } from '../components/CookieConsent'
 import { CompanyDetails, LegalFooterLinks } from '../pages/LegalPages'
+import { getErrorMessage } from '../lib/errors'
 import { supabase } from '../lib/supabase'
 import { RoundTimerProvider } from './RoundTimer'
 import {
@@ -49,21 +50,6 @@ function initials(name: string) {
     .slice(0, 2)
     .map((part) => part[0]?.toUpperCase() ?? '')
     .join('')
-}
-
-function errorDetails(error: unknown) {
-  if (typeof error === 'string') return error
-  if (error && typeof error === 'object') {
-    const record = error as Record<string, unknown>
-    const parts = ['message', 'details', 'hint', 'code', 'statusCode']
-      .map((key) => record[key])
-      .filter((value): value is string | number => typeof value === 'string' || typeof value === 'number')
-      .map(String)
-      .filter((value, index, values) => value.length > 0 && values.indexOf(value) === index)
-    if (parts.length > 0) return parts.join(' · ')
-  }
-  if (error instanceof Error) return error.message
-  return 'Erro inesperado sem detalhes fornecidos pelo serviço.'
 }
 
 function PageHeader({ title, eyebrow, children }: PageProps) {
@@ -246,21 +232,8 @@ function StudentIdentity() {
       if (fileInput.current) fileInput.current.value = ''
       setAvatarNotice('Foto de perfil atualizada.')
     } catch (saveError) {
-      const details = errorDetails(saveError)
-      const normalizedError = details.toLocaleLowerCase('pt-BR')
-      const remediation = normalizedError.includes('bucket not found')
-        || normalizedError.includes('student-avatars')
-        && normalizedError.includes('not found')
-        ? ' Confirme que a migration 20261217190000_student_avatar_and_biometric_security.sql foi aplicada.'
-        : normalizedError.includes('row-level security')
-          || normalizedError.includes('permission denied')
-          ? ' Verifique as permissões de SELECT, INSERT e UPDATE do bucket e a policy do Storage para a pasta do usuário.'
-          : normalizedError.includes('pgrst202')
-            || normalizedError.includes('function')
-            && normalizedError.includes('not found')
-            ? ' Aplique a migration 20261217190000_student_avatar_and_biometric_security.sql para criar a RPC de perfil.'
-            : ''
-      setAvatarError(`Falha na ${saveStage}: ${details}.${remediation}`)
+      const message = getErrorMessage(saveError, 'Não foi possível salvar a foto.')
+      setAvatarError(`Falha na ${saveStage}: ${message}`)
     } finally {
       setSavingAvatar(false)
     }

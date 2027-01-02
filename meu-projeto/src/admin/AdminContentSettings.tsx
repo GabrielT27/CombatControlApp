@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { BellRing, Check, Copy, Pencil, Plus, Save, Settings, Trash2, UserPlus, X } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
 import { CookiePreferencesButton } from '../components/CookieConsent'
+import { getErrorMessage } from '../lib/errors'
 import { supabase } from '../lib/supabase'
 import { resolveAnnouncementImage } from '../lib/announcementImage'
 import type { Database, Json } from '../lib/database.types'
@@ -25,10 +26,6 @@ const emptyAnnouncement: AnnouncementForm = {
   imagem_url: '',
   data_evento: null,
   fixado: false,
-}
-
-function messageFromError(error: unknown) {
-  return error instanceof Error ? error.message : 'Não foi possível concluir a operação.'
 }
 
 export function AdminAnnouncementsPage() {
@@ -55,7 +52,7 @@ export function AdminAnnouncementsPage() {
         .order('created_at', { ascending: false })
       if (loadError) {
         if (active) {
-          setError(messageFromError(loadError))
+          setError(getErrorMessage(loadError))
           setLoading(false)
         }
         return
@@ -64,7 +61,7 @@ export function AdminAnnouncementsPage() {
         try {
           return [item.id, await resolveAnnouncementImage(item.imagem_url)] as const
         } catch (imageError) {
-          if (active) setError(`Imagem do comunicado "${item.titulo}": ${messageFromError(imageError)}`)
+          if (active) setError(`Imagem do comunicado "${item.titulo}": ${getErrorMessage(imageError)}`)
           return [item.id, null] as const
         }
       }))
@@ -83,7 +80,7 @@ export function AdminAnnouncementsPage() {
     setError(null)
     const { error: deleteError } = await supabase.from('comunicados')
       .delete().eq('id', item.id).eq('ct_id', profile?.ct_id ?? '')
-    if (deleteError) setError(messageFromError(deleteError))
+    if (deleteError) setError(getErrorMessage(deleteError))
     else setRefreshKey((key) => key + 1)
   }
 
@@ -172,7 +169,7 @@ function AnnouncementEditor({
       ? await supabase.from('comunicados').update(payload).eq('id', announcement.id).eq('ct_id', ctId)
       : await supabase.from('comunicados').insert(payload)
     if (result.error) {
-      setError(messageFromError(result.error))
+      setError(getErrorMessage(result.error))
       setBusy(false)
       return
     }
@@ -245,15 +242,15 @@ export function AdminSettingsPage() {
           .eq('ct_id', profile.ct_id).eq('consentimento_biometria', true).order('nome'),
       ])
       if (active) {
-        if (ctResult.error) setError(messageFromError(ctResult.error))
+        if (ctResult.error) setError(getErrorMessage(ctResult.error))
         else {
           setSettings(ctResult.data)
           setRulesText(JSON.stringify(ctResult.data.regras_graduacao, null, 2))
           setModalitiesText(ctResult.data.modalidades_ativas.join('\n'))
         }
-        if (teacherResult.error && !ctResult.error) setError(messageFromError(teacherResult.error))
+        if (teacherResult.error && !ctResult.error) setError(getErrorMessage(teacherResult.error))
         else if (!teacherResult.error) setTeachers(teacherResult.data)
-        if (biometricResult.error && !ctResult.error) setError(messageFromError(biometricResult.error))
+        if (biometricResult.error && !ctResult.error) setError(getErrorMessage(biometricResult.error))
         else if (!biometricResult.error) {
           setBiometricStudents(biometricResult.data)
           setSelectedBiometricStudent((current) => (
@@ -297,7 +294,7 @@ export function AdminSettingsPage() {
       modalidades_ativas: modalities,
       regras_graduacao: rules,
     }).eq('id', profile.ct_id)
-    if (saveError) setError(messageFromError(saveError))
+    if (saveError) setError(getErrorMessage(saveError))
     else {
       setNotice('Configurações salvas.')
       setRefreshKey((key) => key + 1)
@@ -312,7 +309,7 @@ export function AdminSettingsPage() {
       setCopied(true)
       setError(null)
     } catch (copyError) {
-      setError(`Não foi possível copiar o link automaticamente: ${messageFromError(copyError)}`)
+      setError(`Não foi possível copiar o link automaticamente: ${getErrorMessage(copyError)}`)
     }
   }
 
@@ -335,7 +332,7 @@ export function AdminSettingsPage() {
         item.id === teacher.id ? { ...item, ativo: active } : item
       )))
     } catch (updateError) {
-      setError(messageFromError(updateError))
+      setError(getErrorMessage(updateError))
     } finally {
       setBusy(false)
     }
@@ -360,7 +357,7 @@ export function AdminSettingsPage() {
       setNotice(`Consentimento biométrico de ${student.nome} revogado; vetor facial removido.`)
       setRefreshKey((key) => key + 1)
     } catch (revokeError) {
-      setError(messageFromError(revokeError))
+      setError(getErrorMessage(revokeError))
     } finally {
       setRevokingBiometric(false)
     }
@@ -514,7 +511,7 @@ function TeacherInviteModal({
       if (!data?.activation_link) throw new Error('O servidor não retornou o link de ativação.')
       onInvited(data.activation_link)
     } catch (inviteError) {
-      setError(messageFromError(inviteError))
+      setError(getErrorMessage(inviteError))
     } finally {
       setBusy(false)
     }
