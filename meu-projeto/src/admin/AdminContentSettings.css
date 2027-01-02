@@ -370,6 +370,34 @@
   font-size: 8px;
 }
 
+.teacher-inactive {
+  color: #ff9a9a;
+  font-size: 8px;
+  font-weight: 700;
+}
+
+.teacher-access-button {
+  min-height: 28px;
+  padding: 0 9px;
+  color: #f0b5b5;
+  background: #2a1717;
+  border: 1px solid #633131;
+  border-radius: 6px;
+  font-size: 8px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.teacher-access-button:hover:not(:disabled) {
+  color: #fff;
+  background: #482020;
+}
+
+.teacher-access-button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
 .content-list-empty {
   margin: 0;
   padding: 14px 0 2px;

@@ -10,7 +10,7 @@ import './AdminContentSettings.css'
 
 type Announcement = Database['public']['Tables']['comunicados']['Row']
 type CT = Database['public']['Tables']['cts']['Row']
-type Teacher = Pick<Database['public']['Tables']['perfis']['Row'], 'id' | 'nome' | 'role' | 'created_at'>
+type Teacher = Pick<Database['public']['Tables']['perfis']['Row'], 'id' | 'nome' | 'role' | 'ativo' | 'created_at'>
 type BiometricStudent = Pick<Database['public']['Tables']['alunos']['Row'], 'id' | 'nome'>
 type SettingsForm = Pick<
   CT,
@@ -239,7 +239,7 @@ export function AdminSettingsPage() {
         supabase.from('cts').select(
           'nome, razao_social, cnpj_cpf, telefone, email_dpo, endereco, modalidades_ativas, dias_tolerancia_totem, regras_graduacao',
         ).eq('id', profile.ct_id).single(),
-        supabase.from('perfis').select('id, nome, role, created_at')
+        supabase.from('perfis').select('id, nome, role, ativo, created_at')
           .eq('ct_id', profile.ct_id).in('role', ['dono', 'professor']).order('nome'),
         supabase.from('alunos').select('id, nome')
           .eq('ct_id', profile.ct_id).eq('consentimento_biometria', true).order('nome'),
@@ -313,6 +313,31 @@ export function AdminSettingsPage() {
       setError(null)
     } catch (copyError) {
       setError(`Não foi possível copiar o link automaticamente: ${messageFromError(copyError)}`)
+    }
+  }
+
+  async function setTeacherActive(teacher: Teacher) {
+    const active = !teacher.ativo
+    const action = active ? 'reativar' : 'desativar'
+    if (!window.confirm(`Deseja ${action} o professor ${teacher.nome}?`)) return
+
+    setBusy(true)
+    setError(null)
+    setNotice(null)
+    try {
+      const { error: updateError } = await supabase.rpc('set_ct_teacher_active', {
+        p_teacher_id: teacher.id,
+        p_ativo: active,
+      })
+      if (updateError) throw updateError
+      setNotice(`Professor ${teacher.nome} ${active ? 'reativado' : 'desativado'}.`)
+      setTeachers((current) => current.map((item) => (
+        item.id === teacher.id ? { ...item, ativo: active } : item
+      )))
+    } catch (updateError) {
+      setError(messageFromError(updateError))
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -407,7 +432,23 @@ export function AdminSettingsPage() {
         <header><div><p className="content-settings-kicker">EQUIPE DO CT</p><h3>Professores</h3></div>{profile?.role === 'dono' && <button className="content-primary-button" onClick={() => { setActivationLink(null); setShowInvite(true) }} type="button"><UserPlus size={15} /> Convidar professor</button>}</header>
         {teachers.length === 0 ? <p className="content-list-empty">Nenhum professor cadastrado.</p> : (
           <ul className="teacher-list">{teachers.map((teacher) => (
-            <li key={teacher.id}><span className="teacher-avatar">{teacher.nome.slice(0, 1).toUpperCase()}</span><strong>{teacher.nome}</strong><span className={`teacher-role role-${teacher.role}`}>{teacher.role === 'dono' ? 'Dono' : 'Professor'}</span><small>{new Date(teacher.created_at).toLocaleDateString('pt-BR')}</small></li>
+            <li key={teacher.id}>
+              <span className="teacher-avatar">{teacher.nome.slice(0, 1).toUpperCase()}</span>
+              <strong>{teacher.nome}</strong>
+              <span className={`teacher-role role-${teacher.role}`}>{teacher.role === 'dono' ? 'Dono' : 'Professor'}</span>
+              {teacher.role === 'professor' && !teacher.ativo && <span className="teacher-inactive">Desativado</span>}
+              <small>{new Date(teacher.created_at).toLocaleDateString('pt-BR')}</small>
+              {profile?.role === 'dono' && teacher.role === 'professor' && (
+                <button
+                  className="teacher-access-button"
+                  disabled={busy}
+                  onClick={() => void setTeacherActive(teacher)}
+                  type="button"
+                >
+                  {teacher.ativo ? 'Desativar' : 'Reativar'}
+                </button>
+              )}
+            </li>
           ))}</ul>
         )}
       </section>

@@ -382,6 +382,33 @@ function ExistingInviteClaimGate() {
   )
 }
 
+function InactiveProfilePage() {
+  const { signOut } = useAuth()
+  const [error, setError] = useState<string | null>(null)
+
+  async function handleSignOut() {
+    try {
+      await signOut()
+    } catch (signOutError) {
+      setError(signOutError instanceof Error ? signOutError.message : 'Não foi possível encerrar a sessão.')
+    }
+  }
+
+  return (
+    <main className="subscription-gate">
+      <section className="subscription-gate-card" role="alert">
+        <p className="subscription-gate-kicker">APP.COMBATE</p>
+        <h1>Acesso desativado</h1>
+        <p>O dono do CT desativou seu acesso. Você não pode consultar nem alterar dados do CT. Fale com o dono para solicitar a reativação.</p>
+        {error && <p role="alert">{error}</p>}
+        <button className="primary-button" onClick={() => void handleSignOut()} type="button">
+          Sair da conta
+        </button>
+      </section>
+    </main>
+  )
+}
+
 function RequireSession() {
   const { session, profile, loading } = useAuth()
   const location = useLocation()
@@ -391,6 +418,7 @@ function RequireSession() {
     return <Navigate replace state={{ from: location.pathname }} to="/login" />
   }
   if (!profile) return <AccountOnboarding />
+  if (!profile.ativo) return <InactiveProfilePage />
   return <ExistingInviteClaimGate />
 }
 
@@ -412,7 +440,7 @@ function RequirePlatformAdmin() {
   >({ status: 'checking' })
 
   useEffect(() => {
-    if (authLoading || !session) return
+    if (authLoading || !session || profile?.ativo === false) return
     let active = true
     setCheck({ status: 'checking' })
     void supabase.rpc('is_platform_admin').then(({ data, error }) => {
@@ -428,10 +456,12 @@ function RequirePlatformAdmin() {
       }
     })
     return () => { active = false }
-  }, [attempt, authLoading, session?.user.id])
+  }, [attempt, authLoading, profile?.ativo, session?.user.id])
 
-  if (authLoading || check.status === 'checking') return <SplashScreen />
+  if (authLoading) return <SplashScreen />
   if (!session) return <Navigate replace to="/login" />
+  if (profile?.ativo === false) return <InactiveProfilePage />
+  if (check.status === 'checking') return <SplashScreen />
   if (check.status === 'denied') {
     return <Navigate replace to={profile ? '/admin' : '/login'} />
   }
@@ -461,7 +491,7 @@ function PlatformHomeRedirect() {
   >({ status: 'checking' })
 
   useEffect(() => {
-    if (authLoading || !session) return
+    if (authLoading || !session || profile?.ativo === false) return
     let active = true
     setCheck({ status: 'checking' })
     void supabase.rpc('is_platform_admin').then(({ data, error }) => {
@@ -477,10 +507,12 @@ function PlatformHomeRedirect() {
       }
     })
     return () => { active = false }
-  }, [attempt, authLoading, session?.user.id])
+  }, [attempt, authLoading, profile?.ativo, session?.user.id])
 
-  if (authLoading || check.status === 'checking') return <SplashScreen />
+  if (authLoading) return <SplashScreen />
   if (!session) return <Navigate replace to="/login" />
+  if (profile?.ativo === false) return <InactiveProfilePage />
+  if (check.status === 'checking') return <SplashScreen />
   if (check.status === 'error') {
     return (
       <main className="subscription-gate">

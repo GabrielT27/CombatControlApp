@@ -63,9 +63,9 @@ Deno.serve(async (request: Request) => {
     if (userError || !userData.user) return respond(401, { error: 'Sua sessão expirou. Entre novamente.' })
 
     const { data: owner, error: ownerError } = await userClient.from('perfis')
-      .select('ct_id, role').eq('id', userData.user.id).maybeSingle()
+      .select('ct_id, role, ativo').eq('id', userData.user.id).maybeSingle()
     if (ownerError) throw ownerError
-    if (!owner || owner.role !== 'dono') {
+    if (!owner || owner.role !== 'dono' || !owner.ativo) {
       return respond(403, { error: 'Somente o dono do CT pode convidar professores.' })
     }
 
@@ -93,6 +93,7 @@ Deno.serve(async (request: Request) => {
       .select('id', { count: 'exact', head: true })
       .eq('ct_id', owner.ct_id)
       .eq('role', 'professor')
+      .eq('ativo', true)
     if (countError) throw countError
     if (ct.limite_professores !== null && (count ?? 0) >= ct.limite_professores) {
       return respond(409, {

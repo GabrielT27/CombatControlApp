@@ -43,6 +43,7 @@ type Perfil = {
   ct_id: string
   nome: string
   role: 'dono' | 'professor' | 'aluno'
+  ativo: boolean
   created_at: string
 }
 
@@ -215,6 +216,10 @@ export interface Database {
       create_my_ct: {
         Args: { p_nome: string; p_aceite_dos_termos: boolean }
         Returns: string
+      }
+      set_ct_teacher_active: {
+        Args: { p_teacher_id: string; p_ativo: boolean }
+        Returns: undefined
       }
       get_my_ct_id: {
         Args: Record<PropertyKey, never>

@@ -85,12 +85,12 @@ Deno.serve(async (request: Request) => {
 
     const { data: profile, error: profileError } = await userClient
       .from('perfis')
-      .select('ct_id, role')
+      .select('ct_id, role, ativo')
       .eq('id', userData.user.id)
       .maybeSingle()
 
     if (profileError) throw profileError
-    if (!profile || !['dono', 'professor'].includes(profile.role)) {
+    if (!profile || !profile.ativo || !['dono', 'professor'].includes(profile.role)) {
       return respond(403, { error: 'Somente a equipe do CT pode convidar alunos.' })
     }
 
