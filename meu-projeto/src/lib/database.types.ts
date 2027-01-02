@@ -199,6 +199,23 @@ export interface Database {
     }
     Views: Record<string, never>
     Functions: {
+      claim_my_invite: {
+        Args: { p_invite_token?: string | null }
+        Returns: Array<{
+          outcome: string
+          invite_token: string | null
+          ct_id: string | null
+          ct_nome: string | null
+          invite_role: string | null
+          invite_nome: string | null
+          requires_transfer_confirmation: boolean
+          current_ct_nome: string | null
+        }>
+      }
+      create_my_ct: {
+        Args: { p_nome: string; p_aceite_dos_termos: boolean }
+        Returns: string
+      }
       get_my_ct_id: {
         Args: Record<PropertyKey, never>
         Returns: string | null

@@ -1,7 +1,7 @@
-import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { AuthProvider, getRoleHome, useAuth } from './auth/AuthProvider'
-import { SplashScreen } from './components/Brand'
+import { Brand, SplashScreen } from './components/Brand'
 import { CookieBanner, CookieConsentProvider } from './components/CookieConsent'
 import { supabase } from './lib/supabase'
 import './App.css'
@@ -33,41 +33,352 @@ function PageSuspense({ children }: { children: ReactNode }) {
   return <Suspense fallback={<SplashScreen />}>{children}</Suspense>
 }
 
-function ProfileRequired() {
-  const { error, refreshProfile, session, signOut } = useAuth()
-  const navigate = useNavigate()
+type InviteCandidate = {
+  outcome: string
+  invite_token: string | null
+  ct_id: string | null
+  ct_nome: string | null
+  invite_role: string | null
+  invite_nome: string | null
+  requires_transfer_confirmation: boolean
+  current_ct_nome: string | null
+}
 
-  async function retry() {
+function AccountOnboarding({
+  initialCandidates,
+  existingProfile,
+  onDismiss,
+}: {
+  initialCandidates?: InviteCandidate[]
+  existingProfile?: { nome: string; role: string } | null
+  onDismiss?: () => void
+}) {
+  const { refreshProfile, session } = useAuth()
+  const navigate = useNavigate()
+  const [screen, setScreen] = useState<'checking' | 'options' | 'invite' | 'create' | 'choose' | 'confirm-transfer' | 'error'>(
+    initialCandidates ? 'choose' : 'checking',
+  )
+  const [candidates, setCandidates] = useState<InviteCandidate[]>(initialCandidates ?? [])
+  const [selectedCandidate, setSelectedCandidate] = useState<InviteCandidate | null>(null)
+  const [name, setName] = useState('')
+  const [acceptedTerms, setAcceptedTerms] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function processClaim(token: string | null = null) {
+    setBusy(true)
+    setError(null)
     try {
-      const profile = await refreshProfile(session?.user.id)
-      if (profile) navigate(getRoleHome(profile.role), { replace: true })
-    } catch {
-      // The error is already exposed in the auth context.
+      const { data, error: claimError } = await supabase.rpc('claim_my_invite', {
+        p_invite_token: token,
+      })
+      if (claimError) throw claimError
+      const result = data[0]
+      if (!result) throw new Error('A verificação do convite não retornou um resultado.')
+
+      if (result.outcome === 'claimed') {
+        const profile = await refreshProfile(session?.user.id)
+        if (!profile) throw new Error('O convite foi vinculado, mas o perfil não pôde ser carregado.')
+        onDismiss?.()
+        navigate(getRoleHome(profile.role), { replace: true })
+        return
+      }
+      if (result.outcome === 'none') {
+        setScreen('options')
+        return
+      }
+      if (result.outcome === 'profile_exists') {
+        const profile = await refreshProfile(session?.user.id)
+        if (profile) {
+          onDismiss?.()
+          navigate(getRoleHome(profile.role), { replace: true })
+          return
+        }
+        throw new Error('Sua conta já possui um perfil, mas ele não pôde ser carregado.')
+      }
+      if (result.outcome === 'choose' || result.outcome === 'confirm_transfer') {
+        const available = data.filter((candidate) => candidate.invite_token && candidate.ct_id)
+        if (available.length === 0) throw new Error('Não foi possível carregar os convites disponíveis.')
+        setCandidates(available)
+        setScreen('choose')
+        return
+      }
+      throw new Error('O Supabase retornou um estado de convite desconhecido.')
+    } catch (claimError) {
+      setError(claimError instanceof Error ? claimError.message : 'Não foi possível verificar o convite.')
+      setScreen('error')
+    } finally {
+      setBusy(false)
     }
   }
 
+  useEffect(() => {
+    if (initialCandidates || existingProfile) return
+    let active = true
+    void (async () => {
+      setBusy(true)
+      try {
+        const { data, error: claimError } = await supabase.rpc('claim_my_invite', {
+          p_invite_token: null,
+        })
+        if (claimError) throw claimError
+        if (!active) return
+        const result = data[0]
+        if (!result) throw new Error('A verificação do convite não retornou um resultado.')
+        if (result.outcome === 'claimed') {
+          const profile = await refreshProfile(session?.user.id)
+          if (!active) return
+          if (!profile) throw new Error('O convite foi vinculado, mas o perfil não pôde ser carregado.')
+          navigate(getRoleHome(profile.role), { replace: true })
+        } else if (result.outcome === 'none') {
+          setScreen('options')
+        } else if (result.outcome === 'profile_exists') {
+          const profile = await refreshProfile(session?.user.id)
+          if (!active) return
+          if (!profile) throw new Error('Sua conta já possui um perfil, mas ele não pôde ser carregado.')
+          navigate(getRoleHome(profile.role), { replace: true })
+        } else if (result.outcome === 'choose' || result.outcome === 'confirm_transfer') {
+          const available = data.filter((candidate) => candidate.invite_token && candidate.ct_id)
+          if (available.length === 0) throw new Error('Não foi possível carregar os convites disponíveis.')
+          setCandidates(available)
+          setScreen('choose')
+        } else {
+          throw new Error('Esta conta já está vinculada a um CT e não pode reivindicar o convite automaticamente.')
+        }
+      } catch (claimError) {
+        if (!active) return
+        setError(claimError instanceof Error ? claimError.message : 'Não foi possível verificar o convite.')
+        setScreen('error')
+      } finally {
+        if (active) setBusy(false)
+      }
+    })()
+    return () => { active = false }
+  }, [existingProfile, initialCandidates, navigate, refreshProfile, session?.user.id])
+
+  async function createCt(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setBusy(true)
+    setError(null)
+    try {
+      const { error: createError } = await supabase.rpc('create_my_ct', {
+        p_nome: name.trim(),
+        p_aceite_dos_termos: acceptedTerms,
+      })
+      if (createError) throw createError
+      const profile = await refreshProfile(session?.user.id)
+      if (!profile) throw new Error('O CT foi criado, mas o perfil não pôde ser carregado.')
+      navigate(getRoleHome(profile.role), { replace: true })
+    } catch (createError) {
+      setError(createError instanceof Error ? createError.message : 'Não foi possível criar o CT.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (screen === 'checking') return <SplashScreen />
+
   return (
     <main className="auth-page flex min-h-screen items-center justify-center px-5">
-      <section className="load-error-card" role="alert">
-        <h1>Não foi possível carregar seu perfil</h1>
-        <p>{error ?? 'Sua conta ainda não está vinculada a um perfil do app.'}</p>
-        <div className="load-error-actions">
-          <button className="primary-button" onClick={() => void retry()} type="button">
+      <section className="auth-panel onboarding-panel">
+        <Brand compact />
+        {existingProfile ? (
+          <>
+            <h1 className="auth-title">Convite para outro CT</h1>
+            <p className="auth-description">
+              {`Sua conta já está como ${existingProfile.role} em ${candidates[0]?.current_ct_nome ?? 'outro CT'}.`}
+              {' A transferência só é permitida porque esse CT está vazio e foi criado junto com a conta.'}
+            </p>
+          </>
+        ) : (
+          <>
+            <h1 className="auth-title">Vamos configurar seu acesso</h1>
+            <p className="auth-description">
+              Nenhum perfil foi vinculado a {session?.user.email ?? 'esta conta'}.
+            </p>
+          </>
+        )}
+
+        {screen === 'options' && (
+          <div className="onboarding-options">
+            <button className="onboarding-option" onClick={() => setScreen('invite')} type="button">
+              <strong>Sou aluno ou professor</strong>
+              <span>Tenho vínculo com um CT e preciso de um convite.</span>
+            </button>
+            <button className="onboarding-option" onClick={() => setScreen('create')} type="button">
+              <strong>Criar meu CT</strong>
+              <span>Quero começar um centro de treinamento.</span>
+            </button>
+          </div>
+        )}
+
+        {screen === 'invite' && (
+          <div className="onboarding-detail">
+            <p>
+              Peça ao gestor do seu CT para enviar um convite para:
+              <strong>{` ${session?.user.email ?? 'e-mail não disponível'}`}</strong>
+            </p>
+            <button className="primary-button auth-submit" onClick={() => void processClaim()} type="button">
+              Verificar convite
+            </button>
+            <button className="text-button" onClick={() => setScreen('options')} type="button">Voltar</button>
+          </div>
+        )}
+
+        {screen === 'create' && (
+          <form className="auth-form" onSubmit={(event) => void createCt(event)}>
+            <label className="field-label" htmlFor="onboarding-ct-name">Nome do CT</label>
+            <input
+              className="auth-input"
+              id="onboarding-ct-name"
+              maxLength={120}
+              minLength={2}
+              onChange={(event) => setName(event.target.value)}
+              required
+              value={name}
+            />
+            <label className="onboarding-terms">
+              <input
+                checked={acceptedTerms}
+                onChange={(event) => setAcceptedTerms(event.target.checked)}
+                required
+                type="checkbox"
+              />
+              <span>Li e aceito os <a href="/termos" rel="noreferrer" target="_blank">termos de uso</a>.</span>
+            </label>
+            <button className="primary-button auth-submit" disabled={busy || !acceptedTerms} type="submit">
+              {busy ? 'Criando…' : 'Criar CT'}
+            </button>
+            <button className="text-button" onClick={() => setScreen('options')} type="button">Voltar</button>
+          </form>
+        )}
+
+        {screen === 'choose' && (
+          <div className="onboarding-options">
+            <p className="auth-description">
+              {existingProfile
+                ? 'Selecione o convite que deseja aceitar. Seu perfil atual será substituído e o CT vazio permanecerá no sistema.'
+                : 'Encontramos mais de um convite. Escolha o CT correto para continuar.'}
+            </p>
+            {candidates.map((candidate) => (
+              <button
+                className="onboarding-option"
+                key={candidate.invite_token}
+                onClick={() => {
+                  if (existingProfile) {
+                    setSelectedCandidate(candidate)
+                    setScreen('confirm-transfer')
+                  } else {
+                    void processClaim(candidate.invite_token)
+                  }
+                }}
+                type="button"
+              >
+                <strong>{candidate.ct_nome}</strong>
+                <span>{candidate.invite_role} · {candidate.invite_nome}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {screen === 'confirm-transfer' && selectedCandidate && (
+          <div className="onboarding-detail">
+            <p>
+              Confirmar vínculo com <strong>{selectedCandidate.ct_nome}</strong> como {selectedCandidate.invite_role}?
+              {' O CT antigo não será excluído, mas sua conta deixará de estar vinculada a ele.'}
+            </p>
+            <button
+              className="primary-button auth-submit"
+              disabled={busy}
+              onClick={() => void processClaim(selectedCandidate.invite_token)}
+              type="button"
+            >
+              {busy ? 'Vinculando…' : 'Confirmar convite'}
+            </button>
+            <button className="text-button" onClick={() => setScreen('choose')} type="button">Escolher outro convite</button>
+          </div>
+        )}
+
+        {screen === 'error' && error && (
+          <p className="form-error" role="alert">{error}</p>
+        )}
+        {screen === 'error' && !existingProfile && (
+          <button className="primary-button auth-submit" disabled={busy} onClick={() => void processClaim()} type="button">
             Tentar novamente
           </button>
+        )}
+        {error && screen !== 'error' && <p className="form-error" role="alert">{error}</p>}
+        {onDismiss && (
+          <button className="text-button" onClick={onDismiss} type="button">Continuar no CT atual</button>
+        )}
+      </section>
+    </main>
+  )
+}
+
+function ExistingInviteClaimGate() {
+  const { profile, session } = useAuth()
+  const [candidates, setCandidates] = useState<InviteCandidate[] | null>(null)
+  const checkedUser = useRef<string | null>(null)
+  const [attempt, setAttempt] = useState(0)
+  const [lookupError, setLookupError] = useState<string | null>(null)
+
+  useEffect(() => {
+    const userId = session?.user.id
+    if (!userId || !profile || checkedUser.current === userId) return
+    let active = true
+    setLookupError(null)
+    void supabase.rpc('claim_my_invite', { p_invite_token: null }).then(({ data, error }) => {
+      if (!active) return
+      checkedUser.current = userId
+      if (error) {
+        setLookupError(error.message)
+        return
+      }
+      if (data[0]?.outcome === 'confirm_transfer' || data[0]?.outcome === 'choose') {
+        const pending = data.filter((candidate) => candidate.invite_token && candidate.ct_id)
+        if (pending.length > 0) setCandidates(pending)
+      } else if (data[0]?.outcome === 'profile_exists_with_invite') {
+        setLookupError(
+          `Há um convite pendente, mas o CT atual (${data[0].ct_nome}) possui dados ou não atende aos critérios seguros de transferência.`,
+        )
+      }
+    }).catch((error: unknown) => {
+      if (active) {
+        checkedUser.current = userId
+        setLookupError(error instanceof Error ? error.message : 'Não foi possível verificar convites para esta conta.')
+      }
+    })
+    return () => { active = false }
+  }, [attempt, profile, session?.user.id])
+
+  if (profile && candidates) {
+    return (
+      <AccountOnboarding
+        existingProfile={profile}
+        initialCandidates={candidates}
+        onDismiss={() => setCandidates(null)}
+      />
+    )
+  }
+  return (
+    <>
+      {lookupError && (
+        <div className="onboarding-invite-alert" role="alert">
+          <span>Não foi possível verificar convites: {lookupError}</span>
           <button
-            className="text-button"
-            onClick={async () => {
-              await signOut()
-              navigate('/login', { replace: true })
+            onClick={() => {
+              checkedUser.current = null
+              setAttempt((value) => value + 1)
             }}
             type="button"
           >
-            Voltar ao login
+            Tentar novamente
           </button>
         </div>
-      </section>
-    </main>
+      )}
+      <Outlet />
+    </>
   )
 }
 
@@ -79,8 +390,8 @@ function RequireSession() {
   if (!session) {
     return <Navigate replace state={{ from: location.pathname }} to="/login" />
   }
-  if (!profile) return <ProfileRequired />
-  return <Outlet />
+  if (!profile) return <AccountOnboarding />
+  return <ExistingInviteClaimGate />
 }
 
 function RequireAuthenticatedSession() {
@@ -184,7 +495,7 @@ function PlatformHomeRedirect() {
     )
   }
   if (check.isPlatformAdmin) return <Navigate replace to="/super-admin" />
-  if (!profile) return <ProfileRequired />
+  if (!profile) return <AccountOnboarding />
   return <Navigate replace to={getRoleHome(profile.role)} />
 }
 
@@ -251,7 +562,7 @@ function RequireActiveSubscription() {
     return () => { active = false }
   }, [attempt, profile?.ct_id])
 
-  if (!profile) return <ProfileRequired />
+  if (!profile) return <AccountOnboarding />
   if (check.status === 'checking') return <SplashScreen />
   if (check.status === 'error') {
     return (
@@ -272,7 +583,7 @@ function RequireActiveSubscription() {
 
 function RequireRoles({ allowed }: { allowed: Array<'dono' | 'professor' | 'aluno'> }) {
   const { profile } = useAuth()
-  if (!profile) return <ProfileRequired />
+  if (!profile) return <AccountOnboarding />
   if (!allowed.includes(profile.role)) {
     return <Navigate replace to={getRoleHome(profile.role)} />
   }

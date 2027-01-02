@@ -129,6 +129,84 @@ button {
   font-size: 12px;
 }
 
+.onboarding-panel {
+  width: min(100%, 440px);
+}
+
+.onboarding-options,
+.onboarding-detail {
+  display: grid;
+  gap: 11px;
+  margin-top: 22px;
+  text-align: left;
+}
+
+.onboarding-option {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  padding: 15px;
+  color: #f4f4f4;
+  text-align: left;
+  background: #1b1b1b;
+  border: 1px solid #353535;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.onboarding-option:hover {
+  border-color: #8f2929;
+}
+
+.onboarding-option span,
+.onboarding-detail p {
+  color: #aaa;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.onboarding-terms {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  color: #aaa;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.onboarding-terms input {
+  margin-top: 2px;
+  accent-color: #ed0f0f;
+}
+
+.onboarding-terms a {
+  color: #ff7777;
+  text-decoration: underline;
+}
+
+.onboarding-invite-alert {
+  position: fixed;
+  z-index: 20;
+  right: 16px;
+  bottom: 16px;
+  left: 16px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  color: #f4f4f4;
+  font-size: 12px;
+  background: #2a1717;
+  border: 1px solid #492424;
+  border-radius: 10px;
+}
+
+.onboarding-invite-alert button {
+  color: #ff7777;
+  text-decoration: underline;
+}
+
 .auth-form {
   display: flex;
   flex-direction: column;
