@@ -22,13 +22,13 @@
 .graduation-heading > div:first-child > p:last-child {
   margin: 7px 0 0;
   color: #8d8d8d;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .graduation-kicker {
   margin: 0 0 8px;
   color: #ed0f0f;
-  font-size: 8px;
+  font-size: 12px;
   font-weight: 850;
   letter-spacing: 0.16em;
 }
@@ -56,7 +56,7 @@
 
 .graduation-heading-count span {
   color: #848484;
-  font-size: 8px;
+  font-size: 12px;
 }
 
 .graduation-alert,
@@ -66,7 +66,7 @@
   background: #311a1a;
   border: 1px solid #582828;
   border-radius: 8px;
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .graduation-notice {
@@ -89,7 +89,7 @@
 .graduation-criteria strong {
   width: 100%;
   color: #ddd;
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .graduation-criteria > span {
@@ -98,13 +98,13 @@
   background: #242424;
   border: 1px solid #333;
   border-radius: 5px;
-  font-size: 8px;
+  font-size: 12px;
 }
 
 .graduation-criteria small {
   width: 100%;
   color: #717171;
-  font-size: 8px;
+  font-size: 12px;
 }
 
 .graduation-toolbar {
@@ -117,7 +117,7 @@
   display: grid;
   gap: 5px;
   color: #888;
-  font-size: 8px;
+  font-size: 12px;
 }
 
 .graduation-toolbar select,
@@ -129,7 +129,7 @@
   background: #1c1c1c;
   border: 1px solid #333;
   border-radius: 6px;
-  font-size: 9px;
+  font-size: 12px;
 }
 
 .graduation-search {
@@ -151,7 +151,7 @@
   background: transparent;
   border: 0;
   outline: 0;
-  font-size: 9px;
+  font-size: 12px;
 }
 
 .graduation-icon-button {
@@ -191,11 +191,11 @@
 
 .graduation-empty strong {
   color: #ddd;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .graduation-empty span {
-  font-size: 9px;
+  font-size: 12px;
 }
 
 .graduation-table-wrap {
@@ -216,13 +216,13 @@
   padding: 11px 12px;
   border-bottom: 1px solid #292929;
   text-align: left;
-  font-size: 9px;
+  font-size: 12px;
 }
 
 .graduation-table th {
   color: #858585;
   background: #1d1d1d;
-  font-size: 8px;
+  font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
 }
@@ -237,18 +237,23 @@
 
 .graduation-table td strong {
   color: #eee;
-  font-size: 9px;
+  font-size: 12px;
 }
 
 .graduation-table td small {
   display: block;
   margin-top: 4px;
   color: #787878;
-  font-size: 8px;
+  font-size: 12px;
 }
 
 .graduation-table input[type='checkbox'] {
   accent-color: #ed0f0f;
+}
+
+.graduation-checkbox-target {
+  justify-content: center;
+  margin: 0;
 }
 
 .graduation-checklist-badge {
@@ -257,7 +262,7 @@
   color: #efc06e;
   background: rgb(239 192 110 / 9%);
   border-radius: 4px;
-  font-size: 7px;
+  font-size: 12px;
   font-weight: 800;
   white-space: nowrap;
 }
@@ -289,7 +294,7 @@
   align-items: center;
   gap: 7px;
   color: #e8e8e8;
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .graduation-promotion-form > header svg {
@@ -298,7 +303,7 @@
 
 .graduation-promotion-form > header > span {
   color: #888;
-  font-size: 8px;
+  font-size: 12px;
 }
 
 .graduation-form-grid {
@@ -311,7 +316,7 @@
   display: grid;
   gap: 5px;
   color: #8e8e8e;
-  font-size: 8px;
+  font-size: 12px;
 }
 
 .graduation-promotion-form footer {
@@ -327,7 +332,7 @@
   background: #ed0f0f;
   border: 0;
   border-radius: 6px;
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 750;
   cursor: pointer;
 }
@@ -359,7 +364,7 @@
 .graduation-history > p {
   margin: 14px 0 2px;
   color: #7d7d7d;
-  font-size: 9px;
+  font-size: 12px;
 }
 
 .graduation-history ul {
@@ -397,13 +402,13 @@
 
 .graduation-history li strong {
   color: #ddd;
-  font-size: 9px;
+  font-size: 12px;
 }
 
 .graduation-history li small,
 .graduation-history time {
   color: #777;
-  font-size: 8px;
+  font-size: 12px;
 }
 
 @media (max-width: 850px) {

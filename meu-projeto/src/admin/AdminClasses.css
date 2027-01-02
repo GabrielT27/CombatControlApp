@@ -22,13 +22,13 @@
 .classes-heading > div > p:last-child {
   margin: 7px 0 0;
   color: #8d8d8d;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .classes-kicker {
   margin: 0 0 8px;
   color: #ed0f0f;
-  font-size: 8px;
+  font-size: 12px;
   font-weight: 850;
   letter-spacing: 0.16em;
 }
@@ -45,7 +45,7 @@
   background: #ed0f0f;
   border: 1px solid #ed0f0f;
   border-radius: 8px;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 750;
   cursor: pointer;
 }
@@ -77,7 +77,7 @@
   background: #311a1a;
   border: 1px solid #582828;
   border-radius: 8px;
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .classes-week-grid {
@@ -106,19 +106,19 @@
 
 .classes-day-card > header span {
   color: #eee;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 800;
 }
 
 .classes-day-card > header small {
   color: #777;
-  font-size: 8px;
+  font-size: 12px;
 }
 
 .classes-day-empty {
   margin: 14px 0 3px;
   color: #656565;
-  font-size: 9px;
+  font-size: 12px;
 }
 
 .classes-day-list {
@@ -138,7 +138,7 @@
 
 .classes-schedule-time {
   color: #ed7676;
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 750;
 }
 
@@ -150,14 +150,14 @@
 
 .classes-schedule-card > strong {
   color: #e8e8e8;
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .classes-modality,
 .classes-teacher {
   overflow: hidden;
   color: #898989;
-  font-size: 8px;
+  font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -215,7 +215,7 @@
 
 .classes-state span {
   max-width: 300px;
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .classes-refresh-button {
@@ -227,7 +227,7 @@
   color: #888;
   background: none;
   border: 0;
-  font-size: 9px;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -294,7 +294,7 @@
   display: grid;
   gap: 6px;
   color: #bdbdbd;
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 700;
 }
 
@@ -319,7 +319,7 @@
 .classes-modal legend {
   padding: 0 5px;
   color: #bdbdbd;
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 700;
 }
 
@@ -338,7 +338,7 @@
   background: #242424;
   border: 1px solid #383838;
   border-radius: 5px;
-  font-size: 9px;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -385,7 +385,7 @@
   background: #222;
   border: 1px solid #3a3a3a;
   border-radius: 7px;
-  font-size: 10px;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -469,7 +469,7 @@
 
 .photo-face-list li > strong {
   color: #eee;
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .photo-face-list select {
@@ -478,13 +478,13 @@
   background: #181818;
   border: 1px solid #393939;
   border-radius: 5px;
-  font-size: 9px;
+  font-size: 12px;
 }
 
 .photo-face-list small {
   grid-column: 2;
   color: #929292;
-  font-size: 8px;
+  font-size: 12px;
 }
 
 .photo-publish-consent {
@@ -492,7 +492,7 @@
   align-items: center;
   gap: 7px;
   color: #ddd;
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .photo-publish-consent input {
@@ -506,7 +506,7 @@
   gap: 6px;
   margin: 0;
   color: #f1d395;
-  font-size: 9px;
+  font-size: 12px;
   line-height: 1.5;
 }
 
@@ -520,7 +520,7 @@
   align-items: flex-start;
   gap: 7px;
   color: #ddd;
-  font-size: 9px;
+  font-size: 12px;
   line-height: 1.5;
 }
 
@@ -540,7 +540,7 @@
 .attendance-subtitle {
   margin: -5px 0 12px;
   color: #8c8c8c;
-  font-size: 9px;
+  font-size: 12px;
 }
 
 .attendance-student-list {
@@ -569,7 +569,7 @@
   color: #eee;
   background: #333;
   border-radius: 50%;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 800;
 }
 
@@ -578,7 +578,7 @@
   flex: 1;
   overflow: hidden;
   color: #ddd;
-  font-size: 10px;
+  font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -594,7 +594,7 @@
   background: #292929;
   border: 1px solid #404040;
   border-radius: 6px;
-  font-size: 8px;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -621,7 +621,7 @@
 .attendance-modal > footer span {
   max-width: 250px;
   color: #777;
-  font-size: 8px;
+  font-size: 12px;
 }
 
 @media (max-width: 900px) {

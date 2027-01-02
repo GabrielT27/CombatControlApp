@@ -26,13 +26,13 @@
 .content-settings-heading > div > p:last-child {
   margin: 7px 0 0;
   color: #8d8d8d;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .content-settings-kicker {
   margin: 0 0 7px;
   color: #ed0f0f;
-  font-size: 8px;
+  font-size: 12px;
   font-weight: 850;
   letter-spacing: 0.16em;
 }
@@ -49,7 +49,7 @@
   background: #ed0f0f;
   border: 1px solid #ed0f0f;
   border-radius: 7px;
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 750;
   cursor: pointer;
 }
@@ -86,7 +86,7 @@
   background: #311a1a;
   border: 1px solid #582828;
   border-radius: 8px;
-  font-size: 9px;
+  font-size: 12px;
 }
 
 .content-notice {
@@ -121,12 +121,12 @@
 
 .content-empty strong {
   color: #ddd;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .content-empty > span {
   max-width: 290px;
-  font-size: 9px;
+  font-size: 12px;
 }
 
 .announcement-list {
@@ -169,14 +169,14 @@
   color: #efb74f;
   background: rgb(239 183 79 / 10%);
   border-radius: 4px;
-  font-size: 7px;
+  font-size: 12px;
   font-weight: 850;
 }
 
 .announcement-badges time,
 .announcement-copy > small {
   color: #787878;
-  font-size: 8px;
+  font-size: 12px;
 }
 
 .announcement-copy h3 {
@@ -188,7 +188,7 @@
 .announcement-copy p {
   margin: 0 0 7px;
   color: #999;
-  font-size: 9px;
+  font-size: 12px;
   line-height: 1.55;
   white-space: pre-wrap;
 }
@@ -263,7 +263,7 @@
   align-content: start;
   gap: 6px;
   color: #aaa;
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 700;
 }
 
@@ -279,7 +279,7 @@
   border: 1px solid #3a3a3a;
   border-radius: 6px;
   font: inherit;
-  font-size: 9px;
+  font-size: 12px;
 }
 
 .ct-settings-grid input:disabled,
@@ -298,7 +298,7 @@
 .ct-settings-grid label small {
   margin-top: -3px;
   color: #777;
-  font-size: 8px;
+  font-size: 12px;
   font-weight: 400;
 }
 
@@ -341,14 +341,14 @@
   color: #eee;
   background: #343434;
   border-radius: 50%;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 800;
 }
 
 .teacher-list li strong {
   flex: 1;
   color: #ddd;
-  font-size: 9px;
+  font-size: 12px;
 }
 
 .teacher-role {
@@ -356,7 +356,7 @@
   color: #8b9cff;
   background: rgb(139 156 255 / 9%);
   border-radius: 4px;
-  font-size: 7px;
+  font-size: 12px;
   font-weight: 750;
 }
 
@@ -367,12 +367,12 @@
 
 .teacher-list li > small {
   color: #777;
-  font-size: 8px;
+  font-size: 12px;
 }
 
 .teacher-inactive {
   color: #ff9a9a;
-  font-size: 8px;
+  font-size: 12px;
   font-weight: 700;
 }
 
@@ -383,7 +383,7 @@
   background: #2a1717;
   border: 1px solid #633131;
   border-radius: 6px;
-  font-size: 8px;
+  font-size: 12px;
   font-weight: 700;
   cursor: pointer;
 }
@@ -402,7 +402,7 @@
   margin: 0;
   padding: 14px 0 2px;
   color: #818181;
-  font-size: 9px;
+  font-size: 12px;
 }
 
 .content-modal-backdrop {
@@ -467,7 +467,7 @@
 .teacher-invite-help {
   margin: 0;
   color: #858585;
-  font-size: 9px;
+  font-size: 12px;
   line-height: 1.5;
 }
 

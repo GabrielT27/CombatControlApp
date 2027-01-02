@@ -28,7 +28,7 @@
   flex: 0 0 auto;
   min-height: 38px;
   padding: 0 13px;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .students-roster-card {
@@ -116,7 +116,7 @@
   background: #262626;
   border: 1px solid #3b3b3b;
   border-radius: 8px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   cursor: pointer;
 }
@@ -135,7 +135,7 @@
   padding: 9px 10px;
   color: #858585;
   border-bottom: 1px solid #333;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
 }
@@ -144,7 +144,7 @@
   padding: 11px 10px;
   color: #c7c7c7;
   border-bottom: 1px solid #292929;
-  font-size: 11px;
+  font-size: 12px;
   white-space: nowrap;
 }
 
@@ -169,14 +169,14 @@
   display: block;
   margin-top: 4px;
   color: #858585;
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .students-status {
   display: inline-flex;
   padding: 5px 8px;
   border-radius: 14px;
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 800;
 }
 
@@ -267,7 +267,7 @@
   min-width: 0;
   gap: 7px;
   color: #d7d7d7;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
 }
 
@@ -302,7 +302,7 @@
 
 .students-modal-actions .primary-button {
   min-height: 37px;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .students-modal-actions button:disabled {
@@ -324,7 +324,7 @@
   align-items: flex-start;
   gap: 8px;
   color: #ddd;
-  font-size: 10px;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -342,7 +342,7 @@
 .student-biometric-note {
   margin: 0;
   color: #999;
-  font-size: 9px;
+  font-size: 12px;
   line-height: 1.5;
 }
 
@@ -374,14 +374,15 @@
 }
 
 .students-edit-link {
-  min-height: 36px;
+  min-width: 44px;
+  min-height: 44px;
   flex: 0 0 auto;
   padding: 0 11px;
   color: #eee;
   background: #292929;
   border: 1px solid #414141;
   border-radius: 8px;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   cursor: pointer;
 }
@@ -402,7 +403,7 @@
 .students-metric > span,
 .students-rank-summary span {
   color: #969696;
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .students-metric > strong {
@@ -413,13 +414,13 @@
 
 .students-metric > strong small {
   color: #aaa;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
 }
 
 .students-metric > small {
   color: #858585;
-  font-size: 9px;
+  font-size: 12px;
   line-height: 1.5;
 }
 
@@ -430,7 +431,7 @@
   background: #3a2f1c;
   border: 1px solid #59451f;
   border-radius: 9px;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .students-record-card {
@@ -468,14 +469,14 @@
 
 .students-rank-summary strong {
   color: #eee;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.4;
 }
 
 .students-checklist-note {
   margin: 13px 0 7px;
   color: #8d8d8d;
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.5;
 }
 
@@ -505,14 +506,14 @@
 .students-checklist strong,
 .students-history-list strong {
   color: #e8e8e8;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .students-checklist small,
 .students-history-list span,
 .students-history-list small {
   color: #969696;
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.5;
 }
 
@@ -557,7 +558,7 @@
   margin: 0;
   padding: 15px 0 2px;
   color: #999;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .students-attendance-list {
@@ -590,7 +591,7 @@
   .students-add-button {
     min-height: 35px;
     padding: 0 9px;
-    font-size: 10px;
+    font-size: 12px;
   }
 
   .students-roster-toolbar {
@@ -637,9 +638,11 @@
   }
 
   .students-edit-link {
-    min-height: 33px;
     padding: 0 8px;
-    font-size: 0;
+  }
+
+  .students-edit-link-label {
+    display: none;
   }
 
   .students-edit-link svg {

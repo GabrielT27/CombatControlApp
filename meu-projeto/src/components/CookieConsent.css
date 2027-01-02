@@ -43,6 +43,12 @@
   text-underline-offset: 3px;
 }
 
+.cookie-banner-copy a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+}
+
 .cookie-banner-actions {
   display: flex;
   flex-wrap: wrap;

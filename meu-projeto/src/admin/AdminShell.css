@@ -56,7 +56,7 @@
   gap: 8px;
   margin: 21px 10px 10px;
   color: #777;
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.13em;
 }
@@ -84,7 +84,7 @@
   color: #a4a4a4;
   border: 1px solid transparent;
   border-radius: 9px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   transition: color 140ms ease, background 140ms ease, border-color 140ms ease;
 }
@@ -139,14 +139,14 @@
 .admin-user-copy strong {
   overflow: hidden;
   color: #eee;
-  font-size: 10px;
+  font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .admin-user-copy span {
   color: #888;
-  font-size: 9px;
+  font-size: 12px;
   text-transform: capitalize;
 }
 
@@ -202,7 +202,7 @@
 .admin-topbar-copy p {
   margin: 0;
   color: #929292;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .admin-topbar-actions {
@@ -210,7 +210,7 @@
   align-items: center;
   gap: 8px;
   color: #aaa;
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .admin-topbar-actions svg {
@@ -250,7 +250,7 @@
   background: #361c1c;
   border: 1px solid #5d3030;
   border-radius: 9px;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .admin-mobile-menu,
@@ -311,7 +311,7 @@
   }
 
   .admin-topbar-copy p {
-    font-size: 9px;
+    font-size: 12px;
   }
 
   .admin-topbar-actions span:not(.admin-live-dot) {

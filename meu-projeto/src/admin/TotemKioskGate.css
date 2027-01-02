@@ -28,7 +28,7 @@
 .totem-kiosk-eyebrow {
   margin: 0;
   color: #ed0f0f;
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.14em;
 }
@@ -41,7 +41,7 @@
   background: #292929;
   border: 1px solid #4b4b4b;
   border-radius: 7px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   cursor: pointer;
 }

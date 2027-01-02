@@ -54,7 +54,7 @@
   background: #ed0f0f;
   border: 0;
   border-radius: 6px;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   cursor: pointer;
 }
@@ -72,7 +72,7 @@
 .face-capture-message {
   margin: 0;
   color: #a4ead0;
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.5;
 }
 

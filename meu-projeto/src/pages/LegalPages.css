@@ -25,6 +25,8 @@
 
 .legal-back {
   display: inline-flex;
+  min-width: 44px;
+  min-height: 44px;
   align-items: center;
   gap: 8px;
   color: #ddd;
@@ -39,7 +41,7 @@
 
 .legal-kicker {
   color: #ff6b6b !important;
-  font-size: 11px !important;
+  font-size: 12px !important;
   font-weight: 800;
   letter-spacing: 0.14em;
 }
@@ -111,6 +113,10 @@
 
 .legal-footer-links a,
 .legal-login-link {
+  display: inline-flex;
+  min-width: 44px;
+  min-height: 44px;
+  align-items: center;
   color: #ff7676;
   font-size: 13px;
   text-decoration: underline;

@@ -768,12 +768,12 @@ export function AdminStudentRecordPage() {
           <p>{student.modalidade} · {student.graduacao_atual} · {statusLabel(student.status)}</p>
         </div>
         {!student.user_id && (
-          <Link className="students-edit-link" to={`/admin/alunos/convidar?aluno_id=${student.id}`}>
-            <UserPlus size={15} /> Convidar
+          <Link aria-label="Convidar aluno" className="students-edit-link" to={`/admin/alunos/convidar?aluno_id=${student.id}`}>
+            <UserPlus size={15} /> <span className="students-edit-link-label">Convidar</span>
           </Link>
         )}
-        <button className="students-edit-link" onClick={() => setEditing(true)} type="button">
-          <Pencil size={15} /> Editar cadastro
+        <button aria-label="Editar cadastro" className="students-edit-link" onClick={() => setEditing(true)} type="button">
+          <Pencil size={15} /> <span className="students-edit-link-label">Editar cadastro</span>
         </button>
       </header>
 

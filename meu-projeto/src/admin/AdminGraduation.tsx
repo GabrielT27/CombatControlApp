@@ -243,12 +243,12 @@ export function AdminGraduationPage() {
         <div className="graduation-table-wrap">
           <table className="graduation-table">
             <thead><tr>
-              <th><input aria-label="Selecionar todos os alunos visíveis" checked={allVisibleSelected} onChange={toggleAllVisible} type="checkbox" /></th>
+              <th><label className="graduation-checkbox-target"><input aria-label="Selecionar todos os alunos visíveis" checked={allVisibleSelected} onChange={toggleAllVisible} type="checkbox" /></label></th>
               <th>Aluno</th><th>Modalidade / categoria</th><th>Graduação atual</th><th>Checklist</th><th>Próxima etapa</th>
             </tr></thead>
             <tbody>{visibleCandidates.map(({ student, attendanceCount, rankConfigured, nextRank, completed, ready }) => (
               <tr key={student.id}>
-                <td><input aria-label={`Selecionar ${student.nome}`} checked={selectedIds.has(student.id)} onChange={() => toggleSelected(student.id)} type="checkbox" /></td>
+                <td><label className="graduation-checkbox-target"><input aria-label={`Selecionar ${student.nome}`} checked={selectedIds.has(student.id)} onChange={() => toggleSelected(student.id)} type="checkbox" /></label></td>
                 <td><strong>{student.nome}</strong></td>
                 <td>{student.modalidade}<small>{student.categoria_idade === 'adulto' ? 'Adulto' : 'Infantil'}</small></td>
                 <td>{student.graduacao_atual}<small>{student.graus_atuais} graus</small></td>

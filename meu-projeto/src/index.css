@@ -109,6 +109,9 @@ body [role='dialog'] footer > a {
 }
 
 a {
+  display: inline-block;
+  min-width: 44px;
+  min-height: 44px;
   color: inherit;
   text-decoration: none;
 }
@@ -126,4 +129,28 @@ textarea:focus-visible {
 ::selection {
   color: #fff;
   background: #8f1111;
+}
+
+button,
+[role='button'] {
+  min-width: 44px !important;
+  min-height: 44px !important;
+}
+
+input:not([type='checkbox']):not([type='radio']),
+select,
+textarea {
+  min-height: 44px;
+  font-size: 16px !important;
+}
+
+label:has(input[type='checkbox']) {
+  display: flex;
+  min-width: 44px;
+  min-height: 44px;
+  align-items: center;
+}
+
+small {
+  font-size: 12px !important;
 }
