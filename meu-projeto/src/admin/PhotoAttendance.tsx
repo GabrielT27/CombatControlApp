@@ -51,7 +51,10 @@ export function PhotoAttendance({
     }
   }, [previewUrl])
 
-  const selectedIds = useMemo(() => new Set(faces.map((face) => face.studentId).filter(Boolean)), [faces])
+  const eligibleStudentIds = useMemo(() => new Set(students.map((student) => student.id)), [students])
+  const selectedIds = useMemo(() => new Set(
+    faces.map((face) => face.studentId).filter((studentId) => eligibleStudentIds.has(studentId)),
+  ), [eligibleStudentIds, faces])
 
   async function analyzeImage(event: ChangeEvent<HTMLInputElement>) {
     const selectedFile = event.target.files?.[0]
@@ -91,14 +94,24 @@ export function PhotoAttendance({
             p_ct_id: ctId,
           })
           if (matchError) throw matchError
-          const match = data.find((candidate) => candidate.status === 'ativo')
+          const match = data.find((candidate) => (
+            candidate.status === 'ativo' && eligibleStudentIds.has(candidate.id)
+          ))
           return {
             box: detection.detection.box,
             studentId: match?.id ?? '',
             confidence: match ? Math.max(0, 1 - match.distancia / 0.55) : null,
           }
         }))
-        setFaces(results)
+        const assignedStudentIds = new Set<string>()
+        const uniqueResults = results.map((face) => {
+          if (!face.studentId || assignedStudentIds.has(face.studentId)) {
+            return { ...face, studentId: '', confidence: null }
+          }
+          assignedStudentIds.add(face.studentId)
+          return face
+        })
+        setFaces(uniqueResults)
         setNotice(`${results.length} rosto(s) detectado(s). Revise cada identificação antes de confirmar.`)
       } finally {
         URL.revokeObjectURL(image.src)
@@ -138,7 +151,8 @@ export function PhotoAttendance({
   async function confirmAttendance() {
     if (busy || completed) return
     const chosen = Array.from(new Map(
-      faces.filter((face) => face.studentId).map((face) => [face.studentId, face]),
+      faces.filter((face) => eligibleStudentIds.has(face.studentId))
+        .map((face) => [face.studentId, face]),
     ).entries())
     if (!chosen.length) {
       setError('Confirme ao menos um aluno identificado.')
@@ -265,7 +279,7 @@ export function PhotoAttendance({
             <svg aria-hidden="true" viewBox={`0 0 ${dimensions.width} ${dimensions.height}`} preserveAspectRatio="none">
               {faces.map((face, index) => (
                 <g key={`${face.box.x}-${index}`}>
-                  <rect fill="none" height={face.box.height} stroke={face.studentId ? '#10b981' : '#f59e0b'} strokeWidth={4} width={face.box.width} x={face.box.x} y={face.box.y} />
+                  <rect fill="none" height={face.box.height} stroke={eligibleStudentIds.has(face.studentId) ? '#10b981' : '#f59e0b'} strokeWidth={4} width={face.box.width} x={face.box.x} y={face.box.y} />
                   <text fill="white" fontSize={Math.max(14, dimensions.width / 60)} x={face.box.x} y={Math.max(18, face.box.y - 5)}>{index + 1}</text>
                 </g>
               ))}
@@ -275,14 +289,15 @@ export function PhotoAttendance({
         {faces.length > 0 && (
           <ol className="photo-face-list">
             {faces.map((face, index) => {
-              const currentStudent = students.find((student) => student.id === face.studentId)
+              const confirmedStudentId = eligibleStudentIds.has(face.studentId) ? face.studentId : ''
+              const currentStudent = students.find((student) => student.id === confirmedStudentId)
               return (
                 <li key={`${face.box.x}-${index}`}>
                   <strong>Rosto {index + 1}</strong>
-                  <select onChange={(event) => chooseStudent(index, event.target.value)} value={face.studentId}>
+                  <select onChange={(event) => chooseStudent(index, event.target.value)} value={confirmedStudentId}>
                     <option value="">Não identificado — selecionar aluno</option>
                     {students.map((student) => (
-                      <option disabled={selectedIds.has(student.id) && student.id !== face.studentId} key={student.id} value={student.id}>
+                      <option disabled={selectedIds.has(student.id) && student.id !== confirmedStudentId} key={student.id} value={student.id}>
                         {student.nome}
                       </option>
                     ))}
