@@ -125,6 +125,7 @@ function configuredRanks(rules: Json, modality: string) {
 
 export function AdminDashboardPage() {
   const { profile } = useAuth()
+  const isOwner = profile?.role === 'dono'
   const [today] = useState(() => dateOnly())
   const [weekday] = useState(() => new Date().getDay())
   const [data, setData] = useState<DashboardData>(initialData)
@@ -144,6 +145,14 @@ export function AdminDashboardPage() {
       setLoading(true)
       setError(null)
       const monthStart = `${today.slice(0, 7)}-01`
+      const feeRequest = isOwner
+        ? supabase.from('mensalidades').select('*').eq('ct_id', profile.ct_id)
+          .order('data_vencimento', { ascending: false })
+        : Promise.resolve({ data: [] as Fee[], error: null })
+      const saleRequest = isOwner
+        ? supabase.from('vendas').select('*').eq('ct_id', profile.ct_id)
+          .gte('data_venda', monthStart).order('data_venda', { ascending: false })
+        : Promise.resolve({ data: [] as Sale[], error: null })
       try {
         const [
           ctResult,
@@ -156,10 +165,8 @@ export function AdminDashboardPage() {
           weekAttendanceResult,
         ] = await Promise.all([
           supabase.from('cts').select('regras_graduacao').eq('id', profile.ct_id).single(),
-          supabase.from('mensalidades').select('*').eq('ct_id', profile.ct_id)
-            .order('data_vencimento', { ascending: false }),
-          supabase.from('vendas').select('*').eq('ct_id', profile.ct_id)
-            .gte('data_venda', monthStart).order('data_venda', { ascending: false }),
+          feeRequest,
+          saleRequest,
           supabase.from('alunos').select(
             'id, nome, modalidade, graduacao_atual, graus_atuais, status, frequencia_semanal_meta, data_ultima_graduacao, created_at, termo_aptidao_fisica',
           ).eq('ct_id', profile.ct_id)
@@ -212,7 +219,7 @@ export function AdminDashboardPage() {
     return () => {
       active = false
     }
-  }, [profile?.ct_id, reloadKey, today])
+  }, [isOwner, profile?.ct_id, reloadKey, today])
 
   const activeStudents = data.students.filter((student) => student.status === 'ativo').length
   const monthStart = `${today.slice(0, 7)}-01`
@@ -228,7 +235,7 @@ export function AdminDashboardPage() {
   const totalMonthSales = data.sales.reduce((sum, sale) => sum + Number(sale.valor), 0)
 
   const activities = useMemo((): Activity[] => {
-    const feeEvents: Activity[] = data.fees
+    const feeEvents: Activity[] = isOwner ? data.fees
       .filter((fee) => fee.status === 'pago' && (fee.data_pagamento ?? '') >= monthStart)
       .map((fee) => ({
         id: `fee-${fee.id}`,
@@ -236,14 +243,14 @@ export function AdminDashboardPage() {
         detail: formatCurrency(Number(fee.valor)),
         createdAt: new Date(`${fee.data_pagamento ?? fee.data_vencimento}T12:00:00`),
         kind: 'payment',
-      }))
-    const saleEvents: Activity[] = data.sales.map((sale) => ({
+      })) : []
+    const saleEvents: Activity[] = isOwner ? data.sales.map((sale) => ({
       id: `sale-${sale.id}`,
       description: 'Venda registrada',
       detail: `${sale.descricao} · ${formatCurrency(Number(sale.valor))}`,
       createdAt: new Date(`${sale.data_venda}T12:00:00`),
       kind: 'sale',
-    }))
+    })) : []
     const newStudents: Activity[] = data.students
       .filter((student) => student.created_at.slice(0, 10) >= monthStart)
       .slice(0, 4)
@@ -265,7 +272,7 @@ export function AdminDashboardPage() {
     return [...feeEvents, ...saleEvents, ...newStudents, ...attendanceEvents]
       .sort((left, right) => right.createdAt.getTime() - left.createdAt.getTime())
       .slice(0, 6)
-  }, [data.fees, data.recentAttendance, data.sales, data.students, monthStart])
+  }, [data.fees, data.recentAttendance, data.sales, data.students, isOwner, monthStart])
 
   const todayClasses = data.classes.filter((item) => occursToday(item.dias_semana, weekday))
   const weeklyCounts = new Map<string, number>()
@@ -325,10 +332,14 @@ export function AdminDashboardPage() {
         </div>
       )}
 
-      <section aria-label="Indicadores financeiros e de alunos" className="admin-kpi-grid">
-        <KpiCard label="Receita recebida" value={formatCurrency(received)} helper={`Mensalidades · ${monthLabel}`} tone="green" Icon={ArrowUpRight} loading={loading} />
-        <KpiCard label="Receita a receber" value={formatCurrency(outstanding)} helper="Mensalidades pendentes" tone="neutral" Icon={CreditCard} loading={loading} />
-        <KpiCard label="Atrasados" value={formatCurrency(overdue)} helper="Mensalidades vencidas" tone="red" Icon={ArrowDownRight} loading={loading} />
+      <section aria-label={isOwner ? 'Indicadores financeiros e de alunos' : 'Indicadores de alunos'} className="admin-kpi-grid">
+        {isOwner && (
+          <>
+            <KpiCard label="Receita recebida" value={formatCurrency(received)} helper={`Mensalidades · ${monthLabel}`} tone="green" Icon={ArrowUpRight} loading={loading} />
+            <KpiCard label="Receita a receber" value={formatCurrency(outstanding)} helper="Mensalidades pendentes" tone="neutral" Icon={CreditCard} loading={loading} />
+            <KpiCard label="Atrasados" value={formatCurrency(overdue)} helper="Mensalidades vencidas" tone="red" Icon={ArrowDownRight} loading={loading} />
+          </>
+        )}
         <KpiCard label="Alunos ativos" value={String(activeStudents)} helper="Matrículas ativas" tone="neutral" Icon={Users} loading={loading} />
       </section>
 
@@ -410,27 +421,29 @@ export function AdminDashboardPage() {
           )}
         </article>
 
-        <article className="admin-widget admin-month-widget">
-          <WidgetHeading kicker="MÊS ATUAL" title="Financeiro — resumo" />
-          <div className="admin-month-total">
-            <span>Receita contabilizada</span>
-            <strong>{loading ? '—' : formatCurrency(monthlyRevenue)}</strong>
-          </div>
-          <div className="admin-month-breakdown">
-            <div><span>Mensalidades recebidas</span><strong>{formatCurrency(received)}</strong></div>
-            <div><span>Vendas registradas</span><strong>{formatCurrency(totalMonthSales)}</strong></div>
-            <div><span>Presenças no período</span><strong>{data.attendanceCount}</strong></div>
-          </div>
-          <Link className="admin-widget-link" to="/admin/financeiro">
-            Abrir financeiro <ArrowRight size={14} />
-          </Link>
-        </article>
+        {isOwner && (
+          <article className="admin-widget admin-month-widget">
+            <WidgetHeading kicker="MÊS ATUAL" title="Financeiro — resumo" />
+            <div className="admin-month-total">
+              <span>Receita contabilizada</span>
+              <strong>{loading ? '—' : formatCurrency(monthlyRevenue)}</strong>
+            </div>
+            <div className="admin-month-breakdown">
+              <div><span>Mensalidades recebidas</span><strong>{formatCurrency(received)}</strong></div>
+              <div><span>Vendas registradas</span><strong>{formatCurrency(totalMonthSales)}</strong></div>
+              <div><span>Presenças no período</span><strong>{data.attendanceCount}</strong></div>
+            </div>
+            <Link className="admin-widget-link" to="/admin/financeiro">
+              Abrir financeiro <ArrowRight size={14} />
+            </Link>
+          </article>
+        )}
 
         <article className="admin-widget admin-quick-widget">
           <WidgetHeading kicker="ATALHOS" title="Ações rápidas" />
           <div className="admin-quick-actions">
             <Link to="/admin/alunos/convidar"><Plus size={17} /><span><strong>Novo aluno</strong><small>Convide para o app</small></span><ArrowRight size={15} /></Link>
-            <Link to="/admin/financeiro?acao=venda"><ShoppingBag size={17} /><span><strong>Registrar venda</strong><small>Produto ou serviço</small></span><ArrowRight size={15} /></Link>
+            {isOwner && <Link to="/admin/financeiro?acao=venda"><ShoppingBag size={17} /><span><strong>Registrar venda</strong><small>Produto ou serviço</small></span><ArrowRight size={15} /></Link>}
             <Link to="/totem"><Timer size={17} /><span><strong>Abrir totem</strong><small>Check-in facial</small></span><ArrowRight size={15} /></Link>
             <Link to="/admin/turmas"><CalendarDays size={17} /><span><strong>Fazer chamada</strong><small>Presenças de hoje</small></span><ArrowRight size={15} /></Link>
           </div>

@@ -601,6 +601,7 @@ export function AdminStudentsPage() {
 export function AdminStudentRecordPage() {
   const { id } = useParams<{ id: string }>()
   const { profile } = useAuth()
+  const isOwner = profile?.role === 'dono'
   const [student, setStudent] = useState<Student | null>(null)
   const [attendance, setAttendance] = useState<Attendance[]>([])
   const [fees, setFees] = useState<Fee[]>([])
@@ -645,21 +646,25 @@ export function AdminStudentRecordPage() {
             .eq('ct_id', profile.ct_id)
             .eq('aluno_id', studentId)
             .order('data', { ascending: false }),
-          supabase.from('mensalidades')
-            .select('*')
-            .eq('ct_id', profile.ct_id)
-            .eq('aluno_id', studentId)
-            .order('data_vencimento', { ascending: false }),
+          isOwner
+            ? supabase.from('mensalidades')
+              .select('*')
+              .eq('ct_id', profile.ct_id)
+              .eq('aluno_id', studentId)
+              .order('data_vencimento', { ascending: false })
+            : Promise.resolve({ data: [] as Fee[], error: null }),
           supabase.from('graduacoes')
             .select('*')
             .eq('ct_id', profile.ct_id)
             .eq('aluno_id', studentId)
             .order('data_conquista', { ascending: false }),
-          supabase.from('vendas')
-            .select('*')
-            .eq('ct_id', profile.ct_id)
-            .eq('aluno_id', studentId)
-            .order('data_venda', { ascending: false }),
+          isOwner
+            ? supabase.from('vendas')
+              .select('*')
+              .eq('ct_id', profile.ct_id)
+              .eq('aluno_id', studentId)
+              .order('data_venda', { ascending: false })
+            : Promise.resolve({ data: [] as Sale[], error: null }),
         ])
         if (attendanceResult.error) throw attendanceResult.error
         if (feesResult.error) throw feesResult.error
@@ -685,7 +690,7 @@ export function AdminStudentRecordPage() {
     }
     void load()
     return () => { active = false }
-  }, [id, profile?.ct_id, refreshKey])
+  }, [id, isOwner, profile?.ct_id, refreshKey])
 
   if (loading) {
     return <main className="admin-page admin-students-page"><p className="students-state" role="status">Carregando ficha técnica…</p></main>
@@ -853,28 +858,30 @@ export function AdminStudentRecordPage() {
         )}
       </section>
 
-      <section className="admin-card students-record-card">
-        <header className="students-section-heading"><div><p className="eyebrow">Financeiro</p><h2>Histórico financeiro</h2></div></header>
-        {fees.length === 0 && sales.length === 0 ? (
-          <p className="students-inline-empty">Nenhuma mensalidade ou venda vinculada ao aluno.</p>
-        ) : (
-          <ul className="students-history-list">
-            {fees.map((fee) => (
-              <li key={`fee-${fee.id}`}>
-                <strong>Mensalidade · {formatCurrency(fee.valor)}</strong>
-                <span>Vencimento {formatDate(fee.data_vencimento)} · {fee.status}{fee.forma_pagamento ? ` · ${fee.forma_pagamento}` : ''}</span>
-                {fee.data_pagamento && <small>Pago em {formatDate(fee.data_pagamento)}</small>}
-              </li>
-            ))}
-            {sales.map((sale) => (
-              <li key={`sale-${sale.id}`}>
-                <strong>{sale.descricao} · {formatCurrency(sale.valor)}</strong>
-                <span>{sale.categoria} · {formatDate(sale.data_venda)} · {sale.forma_pagamento}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      {isOwner && (
+        <section className="admin-card students-record-card">
+          <header className="students-section-heading"><div><p className="eyebrow">Financeiro</p><h2>Histórico financeiro</h2></div></header>
+          {fees.length === 0 && sales.length === 0 ? (
+            <p className="students-inline-empty">Nenhuma mensalidade ou venda vinculada ao aluno.</p>
+          ) : (
+            <ul className="students-history-list">
+              {fees.map((fee) => (
+                <li key={`fee-${fee.id}`}>
+                  <strong>Mensalidade · {formatCurrency(fee.valor)}</strong>
+                  <span>Vencimento {formatDate(fee.data_vencimento)} · {fee.status}{fee.forma_pagamento ? ` · ${fee.forma_pagamento}` : ''}</span>
+                  {fee.data_pagamento && <small>Pago em {formatDate(fee.data_pagamento)}</small>}
+                </li>
+              ))}
+              {sales.map((sale) => (
+                <li key={`sale-${sale.id}`}>
+                  <strong>{sale.descricao} · {formatCurrency(sale.valor)}</strong>
+                  <span>{sale.categoria} · {formatDate(sale.data_venda)} · {sale.forma_pagamento}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
       {editing && (
         <StudentEditor
           key={student.id}

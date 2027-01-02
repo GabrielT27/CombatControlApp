@@ -64,18 +64,20 @@ export function AdminShell() {
           <span>GESTÃO DO CT</span>
         </div>
         <nav aria-label="Navegação administrativa" className="admin-navigation">
-          {navigation.map(({ to, label, Icon }) => (
-            <NavLink
-              aria-current={location.pathname === to ? 'page' : undefined}
-              className={({ isActive }) => `admin-nav-link${isActive ? ' is-active' : ''}`}
-              key={to}
-              onClick={() => setSidebarOpen(false)}
-              to={to}
-            >
-              <Icon aria-hidden="true" size={18} strokeWidth={1.8} />
-              <span>{label}</span>
-            </NavLink>
-          ))}
+          {navigation
+            .filter(({ to }) => profile?.role === 'dono' || to !== '/admin/financeiro')
+            .map(({ to, label, Icon }) => (
+              <NavLink
+                aria-current={location.pathname === to ? 'page' : undefined}
+                className={({ isActive }) => `admin-nav-link${isActive ? ' is-active' : ''}`}
+                key={to}
+                onClick={() => setSidebarOpen(false)}
+                to={to}
+              >
+                <Icon aria-hidden="true" size={18} strokeWidth={1.8} />
+                <span>{label}</span>
+              </NavLink>
+            ))}
         </nav>
         <div className="admin-sidebar-footer">
           <div className="admin-user-avatar">{(profile?.nome ?? 'CT').slice(0, 1).toUpperCase()}</div>

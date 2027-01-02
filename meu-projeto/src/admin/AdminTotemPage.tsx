@@ -157,19 +157,22 @@ export function AdminTotemPage() {
     }
 
     try {
-      const [feeResult, weeklyResult] = await Promise.all([
-        supabase.from('mensalidades').select('status, data_vencimento')
+      const feeRequest = profile.role === 'dono'
+        ? supabase.from('mensalidades').select('status, data_vencimento')
           .eq('ct_id', profile.ct_id).eq('aluno_id', match.id)
-          .in('status', ['pendente', 'atrasado']).lt('data_vencimento', today),
+          .in('status', ['pendente', 'atrasado']).lt('data_vencimento', today)
+        : Promise.resolve(null)
+      const [feeResult, weeklyResult] = await Promise.all([
+        feeRequest,
         supabase.from('presencas').select('id', { count: 'exact', head: true })
           .eq('ct_id', profile.ct_id).eq('aluno_id', match.id)
           .gte('data', weekStart()),
       ])
-      if (feeResult.error) throw feeResult.error
+      if (feeResult?.error) throw feeResult.error
       if (weeklyResult.error) throw weeklyResult.error
-      const isLate = feeResult.data.some((fee) => (
+      const isLate = feeResult?.data.some((fee) => (
         isBeyondFinancialTolerance(fee.data_vencimento, features?.dias_tolerancia_totem ?? 0)
-      ))
+      )) ?? false
       const registered = await checkIn(student, 'totem_facial', currentClass)
       const total = (weeklyResult.count ?? 0) + (registered ? 1 : 0)
       setWeeklyProgress(`Treino ${total}/${match.frequencia_semanal_meta} da semana`)

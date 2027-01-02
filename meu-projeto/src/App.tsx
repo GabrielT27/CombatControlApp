@@ -710,7 +710,9 @@ function AppRoutes() {
               <Route element={<Outlet />} path="/admin">
                 <Route element={<Navigate replace to="/admin/dashboard" />} index />
                 <Route element={<PageSuspense><AdminDashboardPage /></PageSuspense>} path="dashboard" />
-                <Route element={<PageSuspense><AdminFinancePage /></PageSuspense>} path="financeiro" />
+                <Route element={<RequireRoles allowed={['dono']} />}>
+                  <Route element={<PageSuspense><AdminFinancePage /></PageSuspense>} path="financeiro" />
+                </Route>
                 <Route element={<PageSuspense><AdminStudentsPage /></PageSuspense>} path="alunos" />
                 <Route element={<PageSuspense><AdminStudentRecordPage /></PageSuspense>} path="alunos/:id" />
                 <Route element={<PageSuspense><InviteStudentPage /></PageSuspense>} path="alunos/convidar" />
