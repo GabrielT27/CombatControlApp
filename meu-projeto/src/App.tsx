@@ -345,7 +345,7 @@ function ExistingInviteClaimGate() {
           `Há um convite pendente, mas o CT atual (${data[0].ct_nome}) possui dados ou não atende aos critérios seguros de transferência.`,
         )
       }
-    }).catch((error: unknown) => {
+    }, (error: unknown) => {
       if (active) {
         checkedUser.current = userId
         setLookupError(error instanceof Error ? error.message : 'Não foi possível verificar convites para esta conta.')
@@ -449,7 +449,7 @@ function RequirePlatformAdmin() {
       if (!active) return
       if (error) setCheck({ status: 'error', message: error.message })
       else setCheck({ status: data ? 'allowed' : 'denied' })
-    }).catch((error: unknown) => {
+    }, (error: unknown) => {
       if (active) {
         setCheck({
           status: 'error',
@@ -500,7 +500,7 @@ function PlatformHomeRedirect() {
       if (!active) return
       if (error) setCheck({ status: 'error', message: error.message })
       else setCheck({ status: 'resolved', isPlatformAdmin: data })
-    }).catch((error: unknown) => {
+    }, (error: unknown) => {
       if (active) {
         setCheck({
           status: 'error',
@@ -615,7 +615,7 @@ function RequireActiveSubscription() {
       } else {
         setCheck({ status: 'error', message: 'O CT não retornou um status de assinatura válido.' })
       }
-    }).catch((error: unknown) => {
+    }, (error: unknown) => {
       if (active) {
         setCheck({
           status: 'error',

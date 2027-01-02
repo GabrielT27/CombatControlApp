@@ -193,6 +193,17 @@ export function AdminDashboardPage() {
           weekAttendanceResult.error,
         ].find(Boolean)
         if (queryError) throw queryError
+        if (
+          !ctResult.data
+          || !feeResult.data
+          || !saleResult.data
+          || !studentResult.data
+          || !classResult.data
+          || !recentAttendanceResult.data
+          || !weekAttendanceResult.data
+        ) {
+          throw new Error('Uma consulta do painel não retornou dados válidos.')
+        }
 
         if (active) {
           setData({

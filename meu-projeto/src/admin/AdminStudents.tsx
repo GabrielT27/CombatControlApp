@@ -627,7 +627,7 @@ export function AdminStudentRecordPage() {
       try {
         const [studentResult, ctResult] = await Promise.all([
           supabase.from('alunos')
-            .select('id, ct_id, user_id, nome, telefone, data_nascimento, categoria_idade, modalidade, graduacao_atual, graus_atuais, data_ultima_graduacao, plano_nome, frequencia_semanal_meta, status, termo_aptidao_fisica, created_at')
+            .select('id, ct_id, user_id, nome, telefone, data_nascimento, categoria_idade, modalidade, graduacao_atual, graus_atuais, data_ultima_graduacao, plano_nome, frequencia_semanal_meta, status, termo_aptidao_fisica, consentimento_biometria, consentimento_biometria_em, consentimento_imagem, created_at')
             .eq('ct_id', profile.ct_id)
             .eq('id', id)
             .maybeSingle(),

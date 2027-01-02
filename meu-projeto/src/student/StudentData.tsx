@@ -73,7 +73,7 @@ type StudentDataValue = {
   updateStudentAvatar: (avatarUrl: string) => void
 }
 
-type StudentDataPayload = Omit<StudentDataValue, 'loading' | 'error' | 'reload'>
+type StudentDataPayload = Omit<StudentDataValue, 'loading' | 'error' | 'reload' | 'updateStudentAvatar'>
 
 const emptyData: StudentDataPayload = {
   student: null,

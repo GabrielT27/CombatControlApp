@@ -210,6 +210,10 @@ function StudentIdentity() {
   }
 
   async function saveAvatar() {
+    if (!profile) {
+      setAvatarError('Não foi possível identificar a conta responsável pelo perfil.')
+      return
+    }
     if (!selectedAvatar) {
       setAvatarError('Escolha uma imagem antes de salvar.')
       return

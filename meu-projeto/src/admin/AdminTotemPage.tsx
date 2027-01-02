@@ -53,8 +53,8 @@ function isCurrentClass(classItem: ClassRow, modality: string, now = new Date())
   })
 }
 
-function findCurrentClass(classes: ClassRow[], modality: string) {
-  return classes.find((item) => isCurrentClass(item, modality)) ?? null
+function findCurrentClass(classes: ClassRow[], modality: string, now = new Date()) {
+  return classes.find((item) => isCurrentClass(item, modality, now)) ?? null
 }
 
 function isBeyondFinancialTolerance(dueDate: string, toleranceDays: number) {
@@ -230,7 +230,8 @@ export function AdminTotemPage({ kioskMode = false }: { kioskMode?: boolean }) {
   })
 
   useEffect(() => {
-    if (!facialEnabled || !cameraReady || !profile?.ct_id) return
+    const ctId = profile?.ct_id
+    if (!facialEnabled || !cameraReady || !ctId) return
     let active = true
     async function scan() {
       if (!videoRef.current || processingFace.current) return
@@ -246,7 +247,7 @@ export function AdminTotemPage({ kioskMode = false }: { kioskMode?: boolean }) {
         const { data, error: matchError } = await supabase.rpc('match_aluno_face', {
           query_embedding: descriptorToVector(detections[0].descriptor),
           match_threshold: 0.55,
-          p_ct_id: profile.ct_id,
+          p_ct_id: ctId,
         })
         if (matchError) throw matchError
         if (!active) return
