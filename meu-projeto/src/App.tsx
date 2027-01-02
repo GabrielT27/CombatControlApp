@@ -4,6 +4,7 @@ import { AuthProvider, getRoleHome, useAuth } from './auth/AuthProvider'
 import { Brand, SplashScreen } from './components/Brand'
 import { CookieBanner, CookieConsentProvider } from './components/CookieConsent'
 import { supabase } from './lib/supabase'
+import { getTotemKioskOwnerId, TOTEM_KIOSK_PATH } from './lib/totemKiosk'
 import './App.css'
 
 const LoginPage = lazy(() => import('./pages/AuthPages').then((module) => ({ default: module.LoginPage })))
@@ -22,6 +23,7 @@ const AdminGraduationPage = lazy(() => import('./admin/AdminGraduation').then((m
 const AdminAnnouncementsPage = lazy(() => import('./admin/AdminContentSettings').then((module) => ({ default: module.AdminAnnouncementsPage })))
 const AdminSettingsPage = lazy(() => import('./admin/AdminContentSettings').then((module) => ({ default: module.AdminSettingsPage })))
 const AdminTotemPage = lazy(() => import('./admin/AdminTotemPage').then((module) => ({ default: module.AdminTotemPage })))
+const TotemKioskGate = lazy(() => import('./admin/TotemKioskGate').then((module) => ({ default: module.TotemKioskGate })))
 const RoundTimerPage = lazy(() => import('./student/RoundTimer').then((module) => ({ default: module.RoundTimerPage })))
 const StudentAgenda = lazy(() => import('./student/StudentPages').then((module) => ({ default: module.StudentAgenda })))
 const StudentAnnouncements = lazy(() => import('./student/StudentPages').then((module) => ({ default: module.StudentAnnouncements })))
@@ -683,6 +685,16 @@ function PublicOnly() {
 }
 
 function AppRoutes() {
+  const location = useLocation()
+  if (getTotemKioskOwnerId() && location.pathname !== TOTEM_KIOSK_PATH) {
+    return (
+      <Navigate
+        replace
+        to={{ hash: location.hash, pathname: TOTEM_KIOSK_PATH, search: location.search }}
+      />
+    )
+  }
+
   return (
     <Routes>
       <Route element={<StartRedirect />} path="/" />
@@ -735,6 +747,11 @@ function AppRoutes() {
               <Route element={<PageSuspense><RoundTimerPage /></PageSuspense>} path="/cronometro" />
             </Route>
           </Route>
+        </Route>
+      </Route>
+      <Route element={<PageSuspense><TotemKioskGate /></PageSuspense>}>
+        <Route element={<RequireActiveSubscription />}>
+          <Route element={<PageSuspense><AdminTotemPage kioskMode /></PageSuspense>} path={TOTEM_KIOSK_PATH} />
         </Route>
       </Route>
       <Route element={<StartRedirect />} path="*" />

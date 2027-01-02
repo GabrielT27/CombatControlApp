@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Camera, CameraOff, Check, Search, ShieldAlert, UserCheck } from 'lucide-react'
+import { Camera, CameraOff, Check, Monitor, Search, ShieldAlert, UserCheck } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
 import { useFaceCamera } from '../hooks/useFaceCamera'
 import { descriptorToVector, detectFaceDescriptors } from '../lib/faceRecognition'
 import { supabase } from '../lib/supabase'
+import { enableTotemKiosk, TOTEM_KIOSK_PATH } from '../lib/totemKiosk'
 import type { Database } from '../lib/database.types'
 import './AdminTotemPage.css'
 
@@ -62,8 +64,9 @@ function isBeyondFinancialTolerance(dueDate: string, toleranceDays: number) {
   return lateDays > toleranceDays
 }
 
-export function AdminTotemPage() {
+export function AdminTotemPage({ kioskMode = false }: { kioskMode?: boolean }) {
   const { profile } = useAuth()
+  const navigate = useNavigate()
   const [students, setStudents] = useState<Student[]>([])
   const [todayAttendance, setTodayAttendance] = useState<Attendance[]>([])
   const [classes, setClasses] = useState<ClassRow[]>([])
@@ -84,6 +87,16 @@ export function AdminTotemPage() {
   const lastFaceMatches = useRef(new Map<string, number>())
   const processingFace = useRef(false)
   const { videoRef, ready: cameraReady, error: cameraError, reset: resetCamera } = useFaceCamera(facialEnabled)
+
+  function startKioskMode() {
+    if (!profile?.id) return
+    try {
+      enableTotemKiosk(profile.id)
+      navigate(TOTEM_KIOSK_PATH)
+    } catch (storageError) {
+      setError(messageFromError(storageError))
+    }
+  }
 
   useEffect(() => {
     const intervalId = window.setInterval(() => setCurrentTime(new Date()), 15_000)
@@ -287,6 +300,11 @@ export function AdminTotemPage() {
       <header className="totem-heading">
         <div><p className="totem-kicker">CHECK-IN DO CT</p><h2>Totem Facial</h2><p>Reconhecimento local e registro de presença por turma.</p></div>
         <div className="totem-mode-switch">
+          {!kioskMode && (
+            <button onClick={startKioskMode} type="button">
+              <Monitor size={13} /> Ativar modo quiosque
+            </button>
+          )}
           {features?.tem_totem_facial && (
             <button className={facialEnabled ? 'is-selected' : ''} onClick={() => {
               if (facialEnabled) {
