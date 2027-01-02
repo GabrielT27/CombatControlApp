@@ -8,7 +8,7 @@ import type { Database } from '../lib/database.types'
 import './AdminTotemPage.css'
 
 type Student = Pick<Database['public']['Tables']['alunos']['Row'], 'id' | 'nome' | 'modalidade' | 'graduacao_atual'>
-type Attendance = Pick<Database['public']['Tables']['presencas']['Row'], 'id' | 'aluno_id' | 'created_at'>
+type Attendance = Pick<Database['public']['Tables']['presencas']['Row'], 'id' | 'aluno_id' | 'turma_id' | 'created_at'>
 type ClassRow = Database['public']['Tables']['turmas']['Row']
 type FaceMatch = Database['public']['Functions']['match_aluno_face']['Returns'][number]
 type CTFeatures = Pick<Database['public']['Tables']['cts']['Row'], 'tem_totem_facial' | 'dias_tolerancia_totem'>
@@ -26,17 +26,33 @@ function normalized(value: string) {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR')
 }
 
-function todayWeekday() {
-  return ['domingo', 'segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado'][new Date().getDay()]
+function weekday(date: Date) {
+  return ['domingo', 'segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado'][date.getDay()]
 }
 
-function isCurrentClass(classItem: ClassRow, modality: string) {
-  const dayMatches = classItem.dias_semana.some((day) => normalized(day).startsWith(todayWeekday()))
-  if (!dayMatches || normalized(classItem.modalidade) !== normalized(modality)) return false
-  const now = new Date()
-  const currentTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
-  return currentTime >= classItem.horario_inicio.slice(0, 5)
-    && currentTime <= classItem.horario_fim.slice(0, 5)
+function isCurrentClass(classItem: ClassRow, modality: string, now = new Date()) {
+  if (normalized(classItem.modalidade) !== normalized(modality)) return false
+  const [startHour, startMinute] = classItem.horario_inicio.slice(0, 5).split(':').map(Number)
+  const [endHour, endMinute] = classItem.horario_fim.slice(0, 5).split(':').map(Number)
+
+  return [-1, 0, 1].some((dayOffset) => {
+    const startsAt = new Date(now)
+    startsAt.setDate(startsAt.getDate() + dayOffset)
+    startsAt.setHours(startHour, startMinute, 0, 0)
+    const dayMatches = classItem.dias_semana.some((day) => normalized(day).startsWith(weekday(startsAt)))
+    if (!dayMatches) return false
+
+    const endsAt = new Date(startsAt)
+    endsAt.setHours(endHour, endMinute, 0, 0)
+    if (endsAt <= startsAt) endsAt.setDate(endsAt.getDate() + 1)
+
+    const checkInOpensAt = startsAt.getTime() - 15 * 60 * 1000
+    return now.getTime() >= checkInOpensAt && now.getTime() <= endsAt.getTime()
+  })
+}
+
+function findCurrentClass(classes: ClassRow[], modality: string) {
+  return classes.find((item) => isCurrentClass(item, modality)) ?? null
 }
 
 function isBeyondFinancialTolerance(dueDate: string, toleranceDays: number) {
@@ -63,10 +79,16 @@ export function AdminTotemPage() {
   const [confirmFacialMode, setConfirmFacialMode] = useState(false)
   const [facialAcknowledged, setFacialAcknowledged] = useState(false)
   const [refreshKey, setRefreshKey] = useState(0)
+  const [currentTime, setCurrentTime] = useState(() => new Date())
   const today = localDate()
   const lastFaceMatches = useRef(new Map<string, number>())
   const processingFace = useRef(false)
   const { videoRef, ready: cameraReady, error: cameraError, reset: resetCamera } = useFaceCamera(facialEnabled)
+
+  useEffect(() => {
+    const intervalId = window.setInterval(() => setCurrentTime(new Date()), 15_000)
+    return () => window.clearInterval(intervalId)
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -81,8 +103,8 @@ export function AdminTotemPage() {
       const [studentsResult, attendanceResult, classesResult, ctResult] = await Promise.all([
         supabase.from('alunos').select('id, nome, modalidade, graduacao_atual')
           .eq('ct_id', profile.ct_id).eq('status', 'ativo').order('nome'),
-        supabase.from('presencas').select('id, aluno_id, created_at')
-          .eq('ct_id', profile.ct_id).eq('data', today).is('turma_id', null),
+        supabase.from('presencas').select('id, aluno_id, turma_id, created_at')
+          .eq('ct_id', profile.ct_id).eq('data', today),
         supabase.from('turmas').select('*').eq('ct_id', profile.ct_id),
         supabase.from('cts').select('tem_totem_facial, dias_tolerancia_totem')
           .eq('id', profile.ct_id).single(),
@@ -107,32 +129,34 @@ export function AdminTotemPage() {
     const text = search.trim().toLocaleLowerCase('pt-BR')
     return students.filter((student) => !text || `${student.nome} ${student.modalidade}`.toLocaleLowerCase('pt-BR').includes(text))
   }, [search, students])
-  const present = new Set(todayAttendance.map((item) => item.aluno_id))
+  const present = new Set(todayAttendance.map((item) => `${item.aluno_id}:${item.turma_id ?? ''}`))
 
-  async function checkIn(student: Student, method: 'manual' | 'totem_facial', classItem?: ClassRow) {
+  async function checkIn(student: Student, method: 'manual' | 'totem_facial') {
     if (!profile?.ct_id) throw new Error('O perfil não está associado a um CT.')
     setBusyId(student.id)
-    const attendanceClass = classItem ?? null
+    const attendanceClass = findCurrentClass(classes, student.modalidade)
+    if (!attendanceClass) {
+      throw new Error(`Não há aula de ${student.modalidade} no horário. O check-in abre 15 minutos antes da aula.`)
+    }
     let existingQuery = supabase.from('presencas')
       .select('id')
       .eq('ct_id', profile.ct_id)
       .eq('aluno_id', student.id)
       .eq('data', today)
-    existingQuery = attendanceClass
-      ? existingQuery.eq('turma_id', attendanceClass.id)
-      : existingQuery.is('turma_id', null)
+    existingQuery = existingQuery.eq('turma_id', attendanceClass.id)
     const { data: existing, error: existingError } = await existingQuery.maybeSingle()
     if (existingError) throw existingError
     if (existing) return false
 
-    const { error: insertError } = await supabase.from('presencas').upsert({
+    const { data: inserted, error: insertError } = await supabase.from('presencas').upsert({
       ct_id: profile.ct_id,
       aluno_id: student.id,
-      turma_id: attendanceClass?.id ?? null,
+      turma_id: attendanceClass.id,
       data: today,
       metodo: method,
-    }, { onConflict: 'aluno_id,turma_id,data', ignoreDuplicates: true })
+    }, { onConflict: 'aluno_id,turma_id,data', ignoreDuplicates: true }).select('id').maybeSingle()
     if (insertError) throw insertError
+    if (!inserted) return false
     setRefreshKey((key) => key + 1)
     return true
   }
@@ -149,10 +173,10 @@ export function AdminTotemPage() {
     lastFaceMatches.current.set(match.id, now)
     const student = students.find((item) => item.id === match.id)
     if (!student) return
-    const currentClass = classes.find((item) => isCurrentClass(item, match.modalidade))
+    const currentClass = findCurrentClass(classes, match.modalidade)
     if (!currentClass) {
       setNoticeTone('alert')
-      setNotice(`${match.nome} identificado(a), mas não há aula de ${match.modalidade} acontecendo agora.`)
+      setNotice(`${match.nome} identificado(a), mas não há aula de ${match.modalidade} no horário. O check-in abre 15 minutos antes da aula.`)
       return
     }
 
@@ -173,7 +197,7 @@ export function AdminTotemPage() {
       const isLate = feeResult?.data.some((fee) => (
         isBeyondFinancialTolerance(fee.data_vencimento, features?.dias_tolerancia_totem ?? 0)
       )) ?? false
-      const registered = await checkIn(student, 'totem_facial', currentClass)
+      const registered = await checkIn(student, 'totem_facial')
       const total = (weeklyResult.count ?? 0) + (registered ? 1 : 0)
       setWeeklyProgress(`Treino ${total}/${match.frequencia_semanal_meta} da semana`)
       setNoticeTone(isLate ? 'alert' : 'success')
@@ -229,16 +253,29 @@ export function AdminTotemPage() {
   }, [cameraReady, facialEnabled, profile?.ct_id, videoRef])
 
   async function manualCheckIn(student: Student) {
-    if (present.has(student.id) || busyId) return
+    if (busyId) return
     setError(null)
     setNotice(null)
+    const currentClass = findCurrentClass(classes, student.modalidade)
+    if (!currentClass) {
+      setNoticeTone('alert')
+      setNotice(`Não há aula de ${student.modalidade} no horário. O check-in abre 15 minutos antes da aula.`)
+      return
+    }
+    if (present.has(`${student.id}:${currentClass.id}`)) {
+      setNoticeTone('success')
+      setNotice(`A presença de ${student.nome} nesta aula já foi registrada.`)
+      return
+    }
     try {
       const registered = await checkIn(student, 'manual')
-      setNotice(registered ? `Presença registrada para ${student.nome}.` : 'A presença de hoje já foi registrada.')
+      setNotice(registered
+        ? `Presença registrada para ${student.nome} na aula ${currentClass.nome}.`
+        : `A presença de ${student.nome} nesta aula já foi registrada.`)
       setNoticeTone('success')
     } catch (checkinError) {
       setError(checkinError instanceof Error && 'code' in checkinError && checkinError.code === '23505'
-        ? 'A presença de hoje já foi registrada.'
+        ? `A presença de ${student.nome} nesta aula já foi registrada.`
         : messageFromError(checkinError))
     } finally {
       setBusyId(null)
@@ -328,20 +365,26 @@ export function AdminTotemPage() {
       {error && <div className="totem-alert" role="alert">{error}</div>}
       {notice && <div className={`totem-${noticeTone}`} role="status">{noticeTone === 'success' ? <Check size={14} /> : <ShieldAlert size={14} />}{notice}{weeklyProgress && <strong>{weeklyProgress}</strong>}</div>}
       <section className="totem-checkin-card">
-        <div className="totem-card-heading"><div><p className="totem-kicker">CHAMADA SEM TURMA</p><h3>Registro manual</h3></div><Camera size={19} /></div>
+        <div className="totem-card-heading"><div><p className="totem-kicker">CHECK-IN POR TURMA</p><h3>Registro manual</h3></div><Camera size={19} /></div>
         <label className="totem-search"><Search size={16} /><input onChange={(event) => setSearch(event.target.value)} placeholder="Buscar aluno por nome ou modalidade" value={search} /></label>
         {loading ? <p className="totem-empty" role="status">Carregando alunos…</p> : visibleStudents.length === 0 ? (
           <p className="totem-empty">{students.length === 0 ? 'Nenhum aluno ativo cadastrado.' : 'Nenhum aluno encontrado para esta busca.'}</p>
         ) : (
-          <ul className="totem-student-list">{visibleStudents.map((student) => (
-            <li key={student.id}>
-              <span className="totem-student-avatar">{student.nome.slice(0, 1).toUpperCase()}</span>
-              <span className="totem-student-info"><strong>{student.nome}</strong><small>{student.modalidade} · {student.graduacao_atual}</small></span>
-              {present.has(student.id)
-                ? <span className="totem-present"><Check size={13} /> Presente</span>
-                : <button disabled={busyId !== null} onClick={() => void manualCheckIn(student)} type="button"><UserCheck size={14} />{busyId === student.id ? 'Salvando…' : 'Registrar'}</button>}
-            </li>
-          ))}</ul>
+          <ul className="totem-student-list">{visibleStudents.map((student) => {
+            const currentClass = findCurrentClass(classes, student.modalidade, currentTime)
+            const isPresent = currentClass && present.has(`${student.id}:${currentClass.id}`)
+            return (
+              <li key={student.id}>
+                <span className="totem-student-avatar">{student.nome.slice(0, 1).toUpperCase()}</span>
+                <span className="totem-student-info"><strong>{student.nome}</strong><small>{student.modalidade} · {student.graduacao_atual}</small></span>
+                {isPresent
+                  ? <span className="totem-present"><Check size={13} /> Presente</span>
+                  : currentClass
+                    ? <button disabled={busyId !== null} onClick={() => void manualCheckIn(student)} type="button"><UserCheck size={14} />{busyId === student.id ? 'Salvando…' : 'Registrar'}</button>
+                    : <span className="totem-class-unavailable">Sem aula no horário</span>}
+              </li>
+            )
+          })}</ul>
         )}
       </section>
     </div>

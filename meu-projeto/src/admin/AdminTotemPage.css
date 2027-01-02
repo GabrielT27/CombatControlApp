@@ -273,6 +273,11 @@
   background: rgb(16 185 129 / 9%);
 }
 
+.totem-class-unavailable {
+  color: #858585;
+  font-size: 8px;
+}
+
 .totem-empty {
   margin: 16px 0 4px;
   color: #858585;
