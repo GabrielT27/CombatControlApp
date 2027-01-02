@@ -76,6 +76,45 @@ button {
   letter-spacing: 0.02em;
 }
 
+.subscription-expired-page {
+  display: grid;
+  min-height: 100vh;
+  place-items: center;
+  padding: 20px;
+  color: #f5f5f5;
+  background: #111;
+}
+
+.subscription-expired-card {
+  display: grid;
+  width: min(100%, 480px);
+  justify-items: center;
+  gap: 15px;
+  padding: 30px;
+  background: #1a1a1a;
+  border: 1px solid #2a2a2a;
+  border-radius: 14px;
+  text-align: center;
+}
+
+.subscription-expired-card h1 {
+  margin: 0;
+  font-size: 23px;
+}
+
+.subscription-expired-card p {
+  margin: 0;
+  color: #d3d3d3;
+  line-height: 1.65;
+}
+
+.subscription-expired-card .subscription-gate-kicker {
+  color: #ed0f0f;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.15em;
+}
+
 .auth-page {
   background:
     radial-gradient(ellipse at 50% 32%, rgb(79 10 10 / 13%), transparent 43%),

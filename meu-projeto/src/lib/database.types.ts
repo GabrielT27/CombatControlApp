@@ -227,7 +227,7 @@ export interface Database {
       }
       get_my_subscription_status: {
         Args: Record<PropertyKey, never>
-        Returns: 'trial' | 'ativo' | 'suspenso'
+        Returns: 'trial' | 'ativo' | 'suspenso' | 'vencido'
       }
       get_platform_ct_overview: {
         Args: Record<PropertyKey, never>

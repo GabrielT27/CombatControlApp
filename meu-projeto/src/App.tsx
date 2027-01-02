@@ -561,12 +561,42 @@ function SuspendedAccessPage() {
   )
 }
 
+function ExpiredSubscriptionPage() {
+  const { signOut } = useAuth()
+  const navigate = useNavigate()
+  const [error, setError] = useState<string | null>(null)
+
+  async function handleSignOut() {
+    setError(null)
+    try {
+      await signOut()
+      navigate('/login', { replace: true })
+    } catch (signOutError) {
+      setError(signOutError instanceof Error ? signOutError.message : 'Não foi possível sair da conta.')
+    }
+  }
+
+  return (
+    <main className="subscription-expired-page">
+      <section className="subscription-expired-card" role="alert">
+        <p className="subscription-gate-kicker">APP.COMBATE</p>
+        <h1>Validade do CT encerrada</h1>
+        <p>A data de validade do CT terminou. O acesso às áreas do CT está bloqueado. Peça ao administrador da plataforma para renovar a validade.</p>
+        {error && <p role="alert">{error}</p>}
+        <button className="primary-button" onClick={() => void handleSignOut()} type="button">
+          Sair da conta
+        </button>
+      </section>
+    </main>
+  )
+}
+
 function RequireActiveSubscription() {
   const { profile } = useAuth()
   const [attempt, setAttempt] = useState(0)
   const [check, setCheck] = useState<
     { status: 'checking' }
-    | { status: 'ready'; subscriptionStatus: 'trial' | 'ativo' | 'suspenso' }
+    | { status: 'ready'; subscriptionStatus: 'trial' | 'ativo' | 'suspenso' | 'vencido' }
     | { status: 'error'; message: string }
   >({ status: 'checking' })
 
@@ -578,7 +608,7 @@ function RequireActiveSubscription() {
       if (!active) return
       if (error) {
         setCheck({ status: 'error', message: error.message })
-      } else if (data === 'trial' || data === 'ativo' || data === 'suspenso') {
+      } else if (data === 'trial' || data === 'ativo' || data === 'suspenso' || data === 'vencido') {
         setCheck({ status: 'ready', subscriptionStatus: data })
       } else {
         setCheck({ status: 'error', message: 'O CT não retornou um status de assinatura válido.' })
@@ -610,6 +640,7 @@ function RequireActiveSubscription() {
     )
   }
   if (check.subscriptionStatus === 'suspenso') return <SuspendedAccessPage />
+  if (check.subscriptionStatus === 'vencido') return <ExpiredSubscriptionPage />
   return <Outlet />
 }
 
