@@ -15,6 +15,7 @@ import {
 import { Link } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
 import { getErrorMessage } from '../lib/errors'
+import { fetchAllPages } from '../lib/pagination'
 import { supabase } from '../lib/supabase'
 import type { Database, Json } from '../lib/database.types'
 import './AdminDashboard.css'
@@ -48,6 +49,9 @@ type Activity = {
   kind: 'presence' | 'sale' | 'payment' | 'student'
 }
 
+type FinanceOverviewRow = Database['public']['Functions']['get_admin_finance_overview']['Returns'][number]
+type WeeklyAttendance = Database['public']['Functions']['get_admin_weekly_attendance']['Returns'][number]
+
 function dateOnly(date = new Date()) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
@@ -56,10 +60,14 @@ type DashboardData = {
   fees: Fee[]
   sales: Sale[]
   students: Student[]
+  recentStudents: Pick<Student, 'id' | 'nome' | 'created_at'>[]
+  attendanceStudentNames: Record<string, string>
+  activeStudentCount: number
   classes: Class[]
   attendanceCount: number
   recentAttendance: Attendance[]
-  weekAttendance: Array<Pick<Attendance, 'aluno_id'>>
+  weekAttendance: WeeklyAttendance[]
+  finance: FinanceOverviewRow | null
   rules: Json
 }
 
@@ -67,10 +75,14 @@ const initialData: DashboardData = {
   fees: [],
   sales: [],
   students: [],
+  recentStudents: [],
+  attendanceStudentNames: {},
+  activeStudentCount: 0,
   classes: [],
   attendanceCount: 0,
   recentAttendance: [],
   weekAttendance: [],
+  finance: null,
   rules: {},
 }
 
@@ -148,39 +160,61 @@ export function AdminDashboardPage() {
       const monthStart = `${today.slice(0, 7)}-01`
       const feeRequest = isOwner
         ? supabase.from('mensalidades').select('*').eq('ct_id', profile.ct_id)
-          .order('data_vencimento', { ascending: false })
+          .eq('status', 'pago').gte('data_pagamento', monthStart)
+          .order('data_pagamento', { ascending: false }).limit(8)
         : Promise.resolve({ data: [] as Fee[], error: null })
       const saleRequest = isOwner
         ? supabase.from('vendas').select('*').eq('ct_id', profile.ct_id)
-          .gte('data_venda', monthStart).order('data_venda', { ascending: false })
+          .gte('data_venda', monthStart).order('data_venda', { ascending: false }).limit(8)
         : Promise.resolve({ data: [] as Sale[], error: null })
+      const financeRequest = isOwner
+        ? supabase.rpc('get_admin_finance_overview', {
+          p_ct_id: profile.ct_id,
+          p_today: today,
+          p_chart_start: monthStart,
+          p_chart_monthly: true,
+        })
+        : Promise.resolve({ data: [] as FinanceOverviewRow[], error: null })
       try {
         const [
           ctResult,
           feeResult,
           saleResult,
           studentResult,
+          recentStudentsResult,
+          activeStudentCountResult,
           classResult,
           attendanceResult,
           recentAttendanceResult,
           weekAttendanceResult,
+          financeResult,
         ] = await Promise.all([
           supabase.from('cts').select('regras_graduacao').eq('id', profile.ct_id).single(),
           feeRequest,
           saleRequest,
-          supabase.from('alunos').select(
+          fetchAllPages((from, to) => supabase.from('alunos').select(
             'id, nome, modalidade, graduacao_atual, graus_atuais, status, frequencia_semanal_meta, data_ultima_graduacao, created_at, termo_aptidao_fisica',
           ).eq('ct_id', profile.ct_id)
-            .order('created_at', { ascending: false }),
-          supabase.from('turmas').select('*').eq('ct_id', profile.ct_id)
-            .eq('ativa', true).order('horario_inicio'),
+            .eq('status', 'ativo')
+            .order('created_at', { ascending: false }).order('id', { ascending: true })
+            .range(from, to)),
+          supabase.from('alunos').select('id, nome, created_at')
+            .eq('ct_id', profile.ct_id).gte('created_at', `${monthStart}T00:00:00`)
+            .order('created_at', { ascending: false }).order('id', { ascending: true }).limit(4),
+          supabase.from('alunos').select('id', { count: 'exact', head: true })
+            .eq('ct_id', profile.ct_id).eq('status', 'ativo'),
+          fetchAllPages((from, to) => supabase.from('turmas').select('*').eq('ct_id', profile.ct_id)
+            .eq('ativa', true).order('horario_inicio').order('id', { ascending: true }).range(from, to)),
           supabase.from('presencas').select('id', { count: 'exact', head: true })
             .eq('ct_id', profile.ct_id).gte('data', monthStart),
           supabase.from('presencas').select('id, aluno_id, data, created_at')
             .eq('ct_id', profile.ct_id).gte('data', monthStart)
             .order('created_at', { ascending: false }).limit(8),
-          supabase.from('presencas').select('aluno_id')
-            .eq('ct_id', profile.ct_id).gte('data', mondayDate()),
+          fetchAllPages((from, to) => supabase.rpc('get_admin_weekly_attendance', {
+            p_ct_id: profile.ct_id,
+            p_week_start: mondayDate(),
+          }).order('aluno_id', { ascending: true }).range(from, to)),
+          financeRequest,
         ])
 
         const queryError = [
@@ -188,33 +222,52 @@ export function AdminDashboardPage() {
           feeResult.error,
           saleResult.error,
           studentResult.error,
+          recentStudentsResult.error,
+          activeStudentCountResult.error,
           classResult.error,
           attendanceResult.error,
           recentAttendanceResult.error,
           weekAttendanceResult.error,
+          financeResult.error,
         ].find(Boolean)
+        const financeRows = financeResult.data ?? []
         if (queryError) throw queryError
         if (
           !ctResult.data
           || !feeResult.data
           || !saleResult.data
           || !studentResult.data
+          || !recentStudentsResult.data
           || !classResult.data
           || !recentAttendanceResult.data
           || !weekAttendanceResult.data
+          || (isOwner && financeRows.length === 0)
         ) {
           throw new Error('Uma consulta do painel não retornou dados válidos.')
         }
+
+        const attendanceStudentIds = [...new Set(recentAttendanceResult.data.map((item) => item.aluno_id))]
+        const attendanceStudentsResult = attendanceStudentIds.length > 0
+          ? await supabase.from('alunos').select('id, nome')
+            .eq('ct_id', profile.ct_id).in('id', attendanceStudentIds)
+          : { data: [], error: null }
+        if (attendanceStudentsResult.error) throw attendanceStudentsResult.error
 
         if (active) {
           setData({
             fees: feeResult.data,
             sales: saleResult.data,
             students: studentResult.data,
+            recentStudents: recentStudentsResult.data,
+            attendanceStudentNames: Object.fromEntries(
+              attendanceStudentsResult.data.map((student) => [student.id, student.nome]),
+            ),
+            activeStudentCount: activeStudentCountResult.count ?? 0,
             classes: classResult.data,
             attendanceCount: attendanceResult.count ?? 0,
             recentAttendance: recentAttendanceResult.data,
             weekAttendance: weekAttendanceResult.data,
+            finance: isOwner ? financeRows[0] ?? null : null,
             rules: ctResult.data.regras_graduacao,
           })
         }
@@ -231,18 +284,12 @@ export function AdminDashboardPage() {
     }
   }, [isOwner, profile?.ct_id, reloadKey, today])
 
-  const activeStudents = data.students.filter((student) => student.status === 'ativo').length
+  const activeStudents = data.activeStudentCount
   const monthStart = `${today.slice(0, 7)}-01`
-  const received = data.fees
-    .filter((fee) => fee.status === 'pago' && (fee.data_pagamento ?? '') >= monthStart)
-    .reduce((sum, fee) => sum + Number(fee.valor), 0)
-  const outstanding = data.fees
-    .filter((fee) => fee.status !== 'pago' && fee.data_vencimento >= today)
-    .reduce((sum, fee) => sum + Number(fee.valor), 0)
-  const overdue = data.fees
-    .filter((fee) => fee.status !== 'pago' && fee.data_vencimento < today)
-    .reduce((sum, fee) => sum + Number(fee.valor), 0)
-  const totalMonthSales = data.sales.reduce((sum, sale) => sum + Number(sale.valor), 0)
+  const received = data.finance?.received_this_month ?? 0
+  const outstanding = data.finance?.open_amount ?? 0
+  const overdue = data.finance?.overdue_amount ?? 0
+  const totalMonthSales = data.finance?.sales_this_month ?? 0
 
   const activities = useMemo((): Activity[] => {
     const feeEvents: Activity[] = isOwner ? data.fees
@@ -261,32 +308,27 @@ export function AdminDashboardPage() {
       createdAt: new Date(`${sale.data_venda}T12:00:00`),
       kind: 'sale',
     })) : []
-    const newStudents: Activity[] = data.students
-      .filter((student) => student.created_at.slice(0, 10) >= monthStart)
-      .slice(0, 4)
-      .map((student) => ({
+    const newStudents: Activity[] = data.recentStudents.map((student) => ({
       id: `student-${student.id}`,
       description: 'Novo cadastro de aluno',
       detail: student.nome,
       createdAt: new Date(student.created_at),
       kind: 'student',
-      }))
-    const studentNames = new Map(data.students.map((student) => [student.id, student.nome]))
+    }))
     const attendanceEvents: Activity[] = data.recentAttendance.map((attendance) => ({
       id: `attendance-${attendance.id}`,
       description: 'Presença registrada',
-      detail: studentNames.get(attendance.aluno_id) ?? 'Aluno do CT',
+      detail: data.attendanceStudentNames[attendance.aluno_id] ?? 'Aluno do CT',
       createdAt: new Date(attendance.created_at),
       kind: 'presence',
     }))
     return [...feeEvents, ...saleEvents, ...newStudents, ...attendanceEvents]
       .sort((left, right) => right.createdAt.getTime() - left.createdAt.getTime())
       .slice(0, 6)
-  }, [data.fees, data.recentAttendance, data.sales, data.students, isOwner, monthStart])
+  }, [data.attendanceStudentNames, data.fees, data.recentAttendance, data.recentStudents, data.sales, isOwner, monthStart])
 
   const todayClasses = data.classes.filter((item) => occursToday(item.dias_semana, weekday))
-  const weeklyCounts = new Map<string, number>()
-  data.weekAttendance.forEach(({ aluno_id }) => weeklyCounts.set(aluno_id, (weeklyCounts.get(aluno_id) ?? 0) + 1))
+  const weeklyCounts = new Map(data.weekAttendance.map(({ aluno_id, attendance_count }) => [aluno_id, attendance_count]))
   const graduationRadar = data.students
     .filter((student) => student.status === 'ativo')
     .map((student) => {

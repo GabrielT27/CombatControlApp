@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
 import { getErrorMessage } from '../lib/errors'
+import { fetchAllPages } from '../lib/pagination'
 import { supabase } from '../lib/supabase'
 import type { Database } from '../lib/database.types'
 import './AdminFinance.css'
@@ -22,6 +23,7 @@ import './AdminFinance.css'
 type Fee = Database['public']['Tables']['mensalidades']['Row']
 type Sale = Database['public']['Tables']['vendas']['Row']
 type Student = Pick<Database['public']['Tables']['alunos']['Row'], 'id' | 'nome' | 'modalidade' | 'plano_nome'>
+type FinanceOverviewRow = Database['public']['Functions']['get_admin_finance_overview']['Returns'][number]
 type Tab = 'mensalidades' | 'vendas' | 'cobrancas' | 'alertas'
 type Period = '7D' | '30D' | '3M' | '6M' | '12M'
 type PaymentMethod = 'pix' | 'cartao' | 'dinheiro' | 'boleto'
@@ -109,27 +111,12 @@ function dateRangeForChart(period: Period, today: string) {
   return { start, buckets, monthly }
 }
 
-function SvgTrendChart({ fees, sales, period, today }: { fees: Fee[]; sales: Sale[]; period: Period; today: string }) {
-  const now = new Date(`${today}T23:59:59`)
-  const { start, buckets, monthly } = dateRangeForChart(period, today)
+function SvgTrendChart({ chart, period, today }: { chart: FinanceOverviewRow[]; period: Period; today: string }) {
+  const { buckets } = dateRangeForChart(period, today)
   const bucketIndex = new Map(buckets.map((bucket, index) => [bucket.key, index]))
-
-  fees.forEach((fee) => {
-    if (fee.status !== 'pago' || !fee.data_pagamento) return
-    const date = new Date(`${fee.data_pagamento}T12:00:00`)
-    if (date < start || date > now) return
-    const key = monthly
-      ? fee.data_pagamento.slice(0, 7)
-      : fee.data_pagamento
-    const index = bucketIndex.get(key)
-    if (index !== undefined) buckets[index].amount += fee.valor
-  })
-  sales.forEach((sale) => {
-    const date = new Date(`${sale.data_venda}T12:00:00`)
-    if (date < start || date > now) return
-    const key = monthly ? sale.data_venda.slice(0, 7) : sale.data_venda
-    const index = bucketIndex.get(key)
-    if (index !== undefined) buckets[index].amount += sale.valor
+  chart.forEach((row) => {
+    const index = bucketIndex.get(row.chart_key)
+    if (index !== undefined) buckets[index].amount = row.chart_amount
   })
 
   const plot = { left: 44, right: 704, top: 16, bottom: 184 }
@@ -309,8 +296,11 @@ export function AdminFinancePage() {
   const [fees, setFees] = useState<Fee[]>([])
   const [sales, setSales] = useState<Sale[]>([])
   const [students, setStudents] = useState<Student[]>([])
-  const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState<string | null>(null)
+  const [recordsLoading, setRecordsLoading] = useState(true)
+  const [overviewLoading, setOverviewLoading] = useState(true)
+  const [recordsError, setRecordsError] = useState<string | null>(null)
+  const [overviewError, setOverviewError] = useState<string | null>(null)
+  const [overview, setOverview] = useState<FinanceOverviewRow[]>([])
   const [actionError, setActionError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [refreshKey, setRefreshKey] = useState(0)
@@ -318,6 +308,7 @@ export function AdminFinancePage() {
   const [period, setPeriod] = useState<Period>('30D')
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('todos')
+  const [page, setPage] = useState(0)
   const [dialog, setDialog] = useState<DialogMode | null>(
     () => searchParams.get('acao') === 'venda' ? 'sale' : null,
   )
@@ -343,38 +334,44 @@ export function AdminFinancePage() {
     let active = true
     const ctId = profile?.ct_id
 
-    async function loadFinance() {
+    async function loadFinanceRecords() {
       if (!ctId) {
-        setLoading(authLoading)
-        if (!authLoading) setLoadError('Não foi possível identificar o centro de treinamento deste perfil.')
+        setRecordsLoading(authLoading)
+        if (!authLoading) setRecordsError('Não foi possível identificar o centro de treinamento deste perfil.')
         return
       }
 
-      setLoading(true)
-      setLoadError(null)
+      setRecordsLoading(true)
+      setRecordsError(null)
       const historicalStart = new Date()
       historicalStart.setFullYear(historicalStart.getFullYear() - 1)
       const fromDate = localDate(historicalStart)
 
       try {
         const [feesResult, salesResult, studentsResult] = await Promise.all([
-          supabase
+          fetchAllPages((from, to) => supabase
             .from('mensalidades')
             .select('id, ct_id, aluno_id, valor, forma_pagamento, data_vencimento, data_pagamento, status, created_at')
             .eq('ct_id', ctId)
             .gte('data_vencimento', fromDate)
-            .order('data_vencimento', { ascending: false }),
-          supabase
+            .order('data_vencimento', { ascending: false })
+            .order('id', { ascending: true })
+            .range(from, to)),
+          fetchAllPages((from, to) => supabase
             .from('vendas')
             .select('id, ct_id, aluno_id, descricao, categoria, valor, forma_pagamento, data_venda, created_at')
             .eq('ct_id', ctId)
             .gte('data_venda', fromDate)
-            .order('data_venda', { ascending: false }),
-          supabase
+            .order('data_venda', { ascending: false })
+            .order('id', { ascending: true })
+            .range(from, to)),
+          fetchAllPages((from, to) => supabase
             .from('alunos')
             .select('id, nome, modalidade, plano_nome')
             .eq('ct_id', ctId)
-            .order('nome', { ascending: true }),
+            .order('nome', { ascending: true })
+            .order('id', { ascending: true })
+            .range(from, to)),
         ])
 
         if (feesResult.error) throw feesResult.error
@@ -385,40 +382,70 @@ export function AdminFinancePage() {
         setSales(salesResult.data)
         setStudents(studentsResult.data)
       } catch (error) {
-        if (active) setLoadError(getErrorMessage(error))
+        if (active) setRecordsError(getErrorMessage(error))
       } finally {
-        if (active) setLoading(false)
+        if (active) setRecordsLoading(false)
       }
     }
 
-    void loadFinance()
+    void loadFinanceRecords()
     return () => {
       active = false
     }
   }, [authLoading, profile?.ct_id, refreshKey])
 
+  useEffect(() => {
+    let active = true
+    const ctId = profile?.ct_id
+    if (!ctId || !today) {
+      setOverviewLoading(authLoading || !today)
+      setOverview([])
+      return () => { active = false }
+    }
+    const requestCtId = ctId
+
+    async function loadOverview() {
+      setOverviewLoading(true)
+      setOverviewError(null)
+      const { start, monthly } = dateRangeForChart(period, today)
+      try {
+        const { data, error } = await supabase.rpc('get_admin_finance_overview', {
+          p_ct_id: requestCtId,
+          p_today: today,
+          p_chart_start: localDate(start),
+          p_chart_monthly: monthly,
+        })
+        if (error) throw error
+        if (data.length === 0) throw new Error('O resumo financeiro não retornou dados.')
+        if (active) setOverview(data)
+      } catch (error) {
+        if (active) setOverviewError(getErrorMessage(error, 'Não foi possível carregar o resumo financeiro.'))
+      } finally {
+        if (active) setOverviewLoading(false)
+      }
+    }
+
+    void loadOverview()
+    return () => { active = false }
+  }, [authLoading, period, profile?.ct_id, refreshKey, today])
+
+  const loading = recordsLoading || overviewLoading
+  const loadError = recordsError ?? overviewError
+
   const studentsById = useMemo(() => new Map(students.map((student) => [student.id, student.nome])), [students])
   const studentsByIdRecord = useMemo(() => new Map(students.map((student) => [student.id, student])), [students])
-  const currentMonth = today.slice(0, 7)
-  const monthFees = fees.filter((fee) => fee.status === 'pago' && fee.data_pagamento?.startsWith(currentMonth))
-  const monthSales = sales.filter((sale) => sale.data_venda.startsWith(currentMonth))
-  const receivedThisMonth = monthFees.reduce((sum, fee) => sum + fee.valor, 0)
-    + monthSales.reduce((sum, sale) => sum + sale.valor, 0)
-  const openFees = fees.filter((fee) => feeStatus(fee, today) !== 'pago')
-  const overdueFees = fees.filter((fee) => feeStatus(fee, today) === 'atrasado')
-
-  const paymentSummary = useMemo(() => {
-    const totals: Record<PaymentMethod, number> = { pix: 0, cartao: 0, dinheiro: 0, boleto: 0 }
-    fees.forEach((fee) => {
-      if (fee.status === 'pago' && fee.data_pagamento?.startsWith(currentMonth) && fee.forma_pagamento) {
-        totals[fee.forma_pagamento] += fee.valor
-      }
-    })
-    sales.forEach((sale) => {
-      if (sale.data_venda.startsWith(currentMonth)) totals[sale.forma_pagamento] += sale.valor
-    })
-    return totals
-  }, [currentMonth, fees, sales])
+  const summary = overview[0]
+  const receivedThisMonth = summary?.received_this_month ?? 0
+  const openFeeCount = summary?.open_count ?? 0
+  const openAmount = summary?.open_amount ?? 0
+  const overdueFeeCount = summary?.overdue_count ?? 0
+  const overdueAmount = summary?.overdue_amount ?? 0
+  const paymentSummary: Record<PaymentMethod, number> = {
+    pix: summary?.payment_pix ?? 0,
+    cartao: summary?.payment_cartao ?? 0,
+    dinheiro: summary?.payment_dinheiro ?? 0,
+    boleto: summary?.payment_boleto ?? 0,
+  }
 
   const filteredRows = useMemo(() => {
     const term = search.trim().toLocaleLowerCase('pt-BR')
@@ -448,6 +475,10 @@ export function AdminFinancePage() {
       return matchesSearch && matchesStatus && matchesAlert
     })
   }, [activeTab, fees, sales, search, statusFilter, studentsById, today])
+  const pageSize = 50
+  const pageCount = Math.max(1, Math.ceil(filteredRows.length / pageSize))
+  const currentPage = Math.min(page, pageCount - 1)
+  const pageRows = filteredRows.slice(currentPage * pageSize, (currentPage + 1) * pageSize)
 
   async function settleFee(fee: Fee) {
     if (!profile?.ct_id) return
@@ -589,13 +620,13 @@ export function AdminFinancePage() {
         </article>
         <article className="finance-metric-card">
           <div className="finance-metric-heading"><span>Em aberto</span><span className="finance-metric-icon finance-icon-amber"><CreditCard size={18} /></span></div>
-          <strong>{loading ? '—' : money.format(openFees.reduce((sum, fee) => sum + fee.valor, 0))}</strong>
-          <small>{openFees.length} {openFees.length === 1 ? 'cobrança pendente' : 'cobranças pendentes'}</small>
+          <strong>{loading ? '—' : money.format(openAmount)}</strong>
+          <small>{openFeeCount} {openFeeCount === 1 ? 'cobrança pendente' : 'cobranças pendentes'}</small>
         </article>
         <article className="finance-metric-card">
           <div className="finance-metric-heading"><span>Mensalidades em atraso</span><span className="finance-metric-icon finance-icon-red"><ArrowDownRight size={18} /></span></div>
-          <strong>{loading ? '—' : overdueFees.length}</strong>
-          <small>{loading ? 'Carregando dados' : money.format(overdueFees.reduce((sum, fee) => sum + fee.valor, 0)) + ' em atraso'}</small>
+          <strong>{loading ? '—' : overdueFeeCount}</strong>
+          <small>{loading ? 'Carregando dados' : money.format(overdueAmount) + ' em atraso'}</small>
         </article>
       </section>
 
@@ -616,7 +647,7 @@ export function AdminFinancePage() {
           </header>
           {loading || !today
             ? <div className="finance-loading" role="status">Carregando dados financeiros…</div>
-            : <SvgTrendChart fees={fees} period={period} sales={sales} today={today} />}
+            : <SvgTrendChart chart={overview} period={period} today={today} />}
           <div className="finance-chart-legend"><span /> Valores recebidos</div>
         </article>
 
@@ -658,11 +689,17 @@ export function AdminFinancePage() {
           <div className="finance-table-actions">
             <label className="finance-search">
               <Search aria-hidden="true" size={16} />
-              <input aria-label="Buscar registros" onChange={(event) => setSearch(event.target.value)} placeholder="Buscar..." value={search} />
+              <input aria-label="Buscar registros" onChange={(event) => {
+                setPage(0)
+                setSearch(event.target.value)
+              }} placeholder="Buscar..." value={search} />
             </label>
             <label className="finance-filter">
               <span className="sr-only">Filtrar por status</span>
-              <select aria-label="Filtrar por status" onChange={(event) => setStatusFilter(event.target.value)} value={statusFilter}>
+              <select aria-label="Filtrar por status" onChange={(event) => {
+                setPage(0)
+                setStatusFilter(event.target.value)
+              }} value={statusFilter}>
                 <option value="todos">Todos os status</option>
                 <option value="pago">Pago</option>
                 <option value="pendente">Pendente</option>
@@ -682,12 +719,13 @@ export function AdminFinancePage() {
               onClick={() => {
                 setActiveTab(tab.id)
                 setStatusFilter('todos')
+                setPage(0)
               }}
               role="tab"
               type="button"
             >
               {tab.label}
-              {tab.id === 'alertas' && overdueFees.length > 0 && <span className="finance-tab-count">{overdueFees.length}</span>}
+              {tab.id === 'alertas' && overdueFeeCount > 0 && <span className="finance-tab-count">{overdueFeeCount}</span>}
             </button>
           ))}
         </div>
@@ -723,7 +761,7 @@ export function AdminFinancePage() {
                 </tr>
               </thead>
               <tbody>
-                {filteredRows.map((row) => {
+                {pageRows.map((row) => {
                   if ('data_vencimento' in row) {
                     const status = feeStatus(row, today)
                     return (
@@ -773,7 +811,16 @@ export function AdminFinancePage() {
         )}
         {!loading && !loadError && filteredRows.length > 0 && (
           <footer className="finance-table-footer">
-            <span>{filteredRows.length} {filteredRows.length === 1 ? 'registro' : 'registros'}</span>
+            <span>
+              Exibindo {currentPage * pageSize + 1}–{Math.min((currentPage + 1) * pageSize, filteredRows.length)} de {filteredRows.length} registros
+            </span>
+            <button className="finance-link-button" disabled={currentPage === 0} onClick={() => setPage((current) => current - 1)} type="button">
+              Anterior
+            </button>
+            <span>Página {currentPage + 1} de {pageCount}</span>
+            <button className="finance-link-button" disabled={currentPage + 1 >= pageCount} onClick={() => setPage((current) => current + 1)} type="button">
+              Próxima
+            </button>
             <span>Dados atualizados agora</span>
           </footer>
         )}

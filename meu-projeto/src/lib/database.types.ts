@@ -218,6 +218,35 @@ export interface Database {
         Args: { p_nome: string; p_aceite_dos_termos: boolean }
         Returns: string
       }
+      get_admin_finance_overview: {
+        Args: {
+          p_ct_id: string
+          p_today: string
+          p_chart_start: string
+          p_chart_monthly: boolean
+        }
+        Returns: Array<{
+          received_this_month: number
+          open_amount: number
+          open_count: number
+          overdue_amount: number
+          overdue_count: number
+          sales_this_month: number
+          payment_pix: number
+          payment_cartao: number
+          payment_dinheiro: number
+          payment_boleto: number
+          chart_key: string
+          chart_amount: number
+        }>
+      }
+      get_admin_weekly_attendance: {
+        Args: { p_ct_id: string; p_week_start: string }
+        Returns: Array<{
+          aluno_id: string
+          attendance_count: number
+        }>
+      }
       set_ct_teacher_active: {
         Args: { p_teacher_id: string; p_ativo: boolean }
         Returns: undefined

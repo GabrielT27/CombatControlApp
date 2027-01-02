@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Award, ChevronDown, Medal, RefreshCw, Search, Sparkles } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
 import { getErrorMessage } from '../lib/errors'
+import { fetchAllPages } from '../lib/pagination'
 import { supabase } from '../lib/supabase'
 import type { Database, Json } from '../lib/database.types'
 import './AdminGraduation.css'
@@ -15,6 +16,7 @@ type Graduation = Pick<
   Database['public']['Tables']['graduacoes']['Row'],
   'id' | 'aluno_id' | 'modalidade' | 'faixa_prajied' | 'graus' | 'data_conquista' | 'created_at'
 >
+type WeeklyAttendance = Database['public']['Functions']['get_admin_weekly_attendance']['Returns'][number]
 
 type Candidate = {
   student: Student
@@ -51,7 +53,7 @@ function configuredRanks(rules: Json, modality: string) {
 export function AdminGraduationPage() {
   const { profile } = useAuth()
   const [students, setStudents] = useState<Student[]>([])
-  const [attendance, setAttendance] = useState<Array<{ aluno_id: string }>>([])
+  const [attendance, setAttendance] = useState<WeeklyAttendance[]>([])
   const [history, setHistory] = useState<Graduation[]>([])
   const [rules, setRules] = useState<Json>({})
   const [loading, setLoading] = useState(true)
@@ -80,11 +82,14 @@ export function AdminGraduationPage() {
       setError(null)
       try {
         const [studentResult, attendanceResult, historyResult, ctResult] = await Promise.all([
-          supabase.from('alunos').select(
+          fetchAllPages((from, to) => supabase.from('alunos').select(
             'id, nome, modalidade, categoria_idade, graduacao_atual, graus_atuais, frequencia_semanal_meta, termo_aptidao_fisica',
-          ).eq('ct_id', profile.ct_id).eq('status', 'ativo').order('nome'),
-          supabase.from('presencas').select('aluno_id').eq('ct_id', profile.ct_id)
-            .gte('data', mondayDate()),
+          ).eq('ct_id', profile.ct_id).eq('status', 'ativo').order('nome')
+            .order('id', { ascending: true }).range(from, to)),
+          fetchAllPages((from, to) => supabase.rpc('get_admin_weekly_attendance', {
+            p_ct_id: profile.ct_id,
+            p_week_start: mondayDate(),
+          }).order('aluno_id', { ascending: true }).range(from, to)),
           supabase.from('graduacoes').select(
             'id, aluno_id, modalidade, faixa_prajied, graus, data_conquista, created_at',
           ).eq('ct_id', profile.ct_id).order('data_conquista', { ascending: false }).limit(12),
@@ -112,8 +117,7 @@ export function AdminGraduationPage() {
 
   const modalities = useMemo(() => [...new Set(students.map((student) => student.modalidade))], [students])
   const candidates = useMemo((): Candidate[] => {
-    const counts = new Map<string, number>()
-    attendance.forEach(({ aluno_id }) => counts.set(aluno_id, (counts.get(aluno_id) ?? 0) + 1))
+    const counts = new Map(attendance.map(({ aluno_id, attendance_count }) => [aluno_id, attendance_count]))
     return students.map((student) => {
       const ranks = configuredRanks(rules, student.modalidade)
       const index = ranks.findIndex(

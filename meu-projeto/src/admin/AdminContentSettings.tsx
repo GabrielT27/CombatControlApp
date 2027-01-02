@@ -3,6 +3,7 @@ import { BellRing, Check, Copy, Pencil, Plus, Save, Settings, Trash2, UserPlus, 
 import { useAuth } from '../auth/AuthProvider'
 import { CookiePreferencesButton } from '../components/CookieConsent'
 import { getErrorMessage } from '../lib/errors'
+import { fetchAllPages } from '../lib/pagination'
 import { supabase } from '../lib/supabase'
 import { resolveAnnouncementImage } from '../lib/announcementImage'
 import type { Database, Json } from '../lib/database.types'
@@ -47,9 +48,10 @@ export function AdminAnnouncementsPage() {
       }
       setLoading(true)
       setError(null)
-      const { data, error: loadError } = await supabase.from('comunicados').select('*')
+      const { data, error: loadError } = await fetchAllPages((from, to) => supabase.from('comunicados').select('*')
         .eq('ct_id', profile.ct_id).order('fixado', { ascending: false })
-        .order('created_at', { ascending: false })
+        .order('created_at', { ascending: false }).order('id', { ascending: true })
+        .range(from, to))
       if (loadError) {
         if (active) {
           setError(getErrorMessage(loadError))
@@ -236,10 +238,12 @@ export function AdminSettingsPage() {
         supabase.from('cts').select(
           'nome, razao_social, cnpj_cpf, telefone, email_dpo, endereco, modalidades_ativas, dias_tolerancia_totem, regras_graduacao',
         ).eq('id', profile.ct_id).single(),
-        supabase.from('perfis').select('id, nome, role, ativo, created_at')
-          .eq('ct_id', profile.ct_id).in('role', ['dono', 'professor']).order('nome'),
-        supabase.from('alunos').select('id, nome')
-          .eq('ct_id', profile.ct_id).eq('consentimento_biometria', true).order('nome'),
+        fetchAllPages((from, to) => supabase.from('perfis').select('id, nome, role, ativo, created_at')
+          .eq('ct_id', profile.ct_id).in('role', ['dono', 'professor']).order('nome')
+          .order('id', { ascending: true }).range(from, to)),
+        fetchAllPages((from, to) => supabase.from('alunos').select('id, nome')
+          .eq('ct_id', profile.ct_id).eq('consentimento_biometria', true).order('nome')
+          .order('id', { ascending: true }).range(from, to)),
       ])
       if (active) {
         if (ctResult.error) setError(getErrorMessage(ctResult.error))

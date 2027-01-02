@@ -417,7 +417,7 @@ function lastActivity(attendance: Presenca[], workouts: ReturnType<typeof useStu
 
 function StudentHomePage() {
   const { profile } = useAuth()
-  const { student, ct, attendance, classes, fees, workouts, loading } = useStudentData()
+  const { student, ct, attendance, attendanceCount, classes, fees, workouts, loading } = useStudentData()
   if (!student || !profile) return null
 
   const weeklyGoal = Math.max(1, student.frequencia_semanal_meta)
@@ -493,7 +493,7 @@ function StudentHomePage() {
         </div>
         <div className="graduation-stats">
           <div>
-            <span className="stat-value">{attendance.length}</span>
+            <span className="stat-value">{attendanceCount}</span>
             <span className="stat-label">presenças acumuladas</span>
           </div>
           <div>
@@ -903,7 +903,7 @@ function StudentAnnouncementsPage() {
 
 function StudentProfilePage() {
   const { profile, signOut } = useAuth()
-  const { student, ct, graduations, fees, attendance } = useStudentData()
+  const { student, ct, graduations, fees, attendanceCount } = useStudentData()
   const [financeTab, setFinanceTab] = useState<'mensalidade' | 'faturas' | 'planos'>('mensalidade')
   if (!student || !profile) return null
 
@@ -977,7 +977,7 @@ function StudentProfilePage() {
           {[
             { label: 'Faixa atual', value: student.graduacao_atual },
             { label: 'Graus', value: `${student.graus_atuais}` },
-            { label: 'Presenças', value: `${attendance.length}` },
+            { label: 'Presenças', value: `${attendanceCount}` },
             { label: 'Frequência', value: `${student.frequencia_semanal_meta}/sem` },
           ].map((achievement) => (
             <div className="achievement" key={achievement.label}>

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
 import { getErrorMessage } from '../lib/errors'
+import { fetchAllPages } from '../lib/pagination'
 import { supabase } from '../lib/supabase'
 import type { Database, Json } from '../lib/database.types'
 import { FaceCapture } from './FaceCapture'
@@ -448,10 +449,11 @@ export function AdminStudentsPage() {
       setError(null)
       try {
         const [studentResult, ctResult] = await Promise.all([
-          supabase.from('alunos')
+          fetchAllPages((from, to) => supabase.from('alunos')
             .select('id, ct_id, user_id, nome, telefone, data_nascimento, categoria_idade, modalidade, graduacao_atual, graus_atuais, data_ultima_graduacao, plano_nome, frequencia_semanal_meta, status, termo_aptidao_fisica, consentimento_biometria, consentimento_biometria_em, consentimento_imagem, created_at')
             .eq('ct_id', profile.ct_id)
-            .order('nome', { ascending: true }),
+            .order('nome', { ascending: true }).order('id', { ascending: true })
+            .range(from, to)),
           supabase.from('cts')
             .select('modalidades_ativas, tem_chamada_foto, tem_totem_facial')
             .eq('id', profile.ct_id)
@@ -587,6 +589,7 @@ export function AdminStudentRecordPage() {
   const isOwner = profile?.role === 'dono'
   const [student, setStudent] = useState<Student | null>(null)
   const [attendance, setAttendance] = useState<Attendance[]>([])
+  const [attendanceCount, setAttendanceCount] = useState(0)
   const [fees, setFees] = useState<Fee[]>([])
   const [graduations, setGraduations] = useState<Graduation[]>([])
   const [sales, setSales] = useState<Sale[]>([])
@@ -623,33 +626,40 @@ export function AdminStudentRecordPage() {
         if (ctResult.error) throw ctResult.error
         if (!studentResult.data) throw new Error('Aluno não encontrado neste CT.')
         const studentId = studentResult.data.id
-        const [attendanceResult, feesResult, graduationsResult, salesResult] = await Promise.all([
-          supabase.from('presencas')
+        const [attendanceResult, attendanceCountResult, feesResult, graduationsResult, salesResult] = await Promise.all([
+          fetchAllPages((from, to) => supabase.from('presencas')
             .select('*')
             .eq('ct_id', profile.ct_id)
             .eq('aluno_id', studentId)
-            .order('data', { ascending: false }),
+            .order('data', { ascending: false }).order('id', { ascending: true })
+            .range(from, to)),
+          supabase.from('presencas').select('id', { count: 'exact', head: true })
+            .eq('ct_id', profile.ct_id).eq('aluno_id', studentId),
           isOwner
-            ? supabase.from('mensalidades')
+            ? fetchAllPages((from, to) => supabase.from('mensalidades')
               .select('*')
               .eq('ct_id', profile.ct_id)
               .eq('aluno_id', studentId)
-              .order('data_vencimento', { ascending: false })
+              .order('data_vencimento', { ascending: false }).order('id', { ascending: true })
+              .range(from, to))
             : Promise.resolve({ data: [] as Fee[], error: null }),
-          supabase.from('graduacoes')
+          fetchAllPages((from, to) => supabase.from('graduacoes')
             .select('*')
             .eq('ct_id', profile.ct_id)
             .eq('aluno_id', studentId)
-            .order('data_conquista', { ascending: false }),
+            .order('data_conquista', { ascending: false }).order('id', { ascending: true })
+            .range(from, to)),
           isOwner
-            ? supabase.from('vendas')
+            ? fetchAllPages((from, to) => supabase.from('vendas')
               .select('*')
               .eq('ct_id', profile.ct_id)
               .eq('aluno_id', studentId)
-              .order('data_venda', { ascending: false })
+              .order('data_venda', { ascending: false }).order('id', { ascending: true })
+              .range(from, to))
             : Promise.resolve({ data: [] as Sale[], error: null }),
         ])
         if (attendanceResult.error) throw attendanceResult.error
+        if (attendanceCountResult.error) throw attendanceCountResult.error
         if (feesResult.error) throw feesResult.error
         if (graduationsResult.error) throw graduationsResult.error
         if (salesResult.error) throw salesResult.error
@@ -658,6 +668,7 @@ export function AdminStudentRecordPage() {
           setStudent(studentResult.data)
           setCt(ctResult.data)
           setAttendance(attendanceResult.data)
+          setAttendanceCount(attendanceCountResult.count ?? 0)
           setFees(feesResult.data)
           setGraduations(graduationsResult.data)
           setSales(salesResult.data)
@@ -708,7 +719,7 @@ export function AdminStudentRecordPage() {
     : 1
   const expectedCumulative = enrollmentWeeks * weeklyGoal
   const cumulativePercent = expectedCumulative > 0
-    ? Math.round((attendance.length / expectedCumulative) * 100)
+    ? Math.round((attendanceCount / expectedCumulative) * 100)
     : 0
   const currentRank = student.graduacao_atual
   const ranks = configuredRanks(ct?.regras_graduacao ?? {}, student.modalidade)
@@ -769,7 +780,7 @@ export function AdminStudentRecordPage() {
       <section aria-label="Frequência" className="students-metrics-grid">
         <article className="admin-card students-metric">
           <span>Presenças acumuladas</span>
-          <strong>{attendance.length}</strong>
+          <strong>{attendanceCount}</strong>
           <small>{cumulativePercent}% da meta acumulada estimada ({expectedCumulative} treinos)</small>
         </article>
         <article className="admin-card students-metric">

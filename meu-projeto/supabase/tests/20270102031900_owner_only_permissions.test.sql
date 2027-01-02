@@ -1,6 +1,6 @@
 begin;
 
-select plan(20);
+select plan(23);
 
 insert into public.cts (id, nome)
 values ('10000000-0000-4000-8000-000000000001', 'RLS permissions test');
@@ -63,6 +63,13 @@ values (
   50
 );
 
+insert into public.presencas (ct_id, aluno_id, metodo)
+values (
+  '10000000-0000-4000-8000-000000000001',
+  '10000000-0000-4000-8000-000000000004',
+  'manual'
+);
+
 set local role authenticated;
 select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000003', true);
 
@@ -75,6 +82,24 @@ select is(
   (select count(*)::integer from public.vendas where ct_id = '10000000-0000-4000-8000-000000000001'),
   0,
   'professor cannot read CT sales'
+);
+select is(
+  (select count(*)::integer from public.get_admin_finance_overview(
+    '10000000-0000-4000-8000-000000000001',
+    current_date,
+    date_trunc('month', current_date)::date,
+    true
+  )),
+  0,
+  'professor cannot read the finance overview'
+);
+select is(
+  (select count(*)::integer from public.get_admin_weekly_attendance(
+    '10000000-0000-4000-8000-000000000001',
+    date_trunc('week', current_date)::date
+  )),
+  1,
+  'professor can read the weekly attendance aggregate for their CT'
 );
 select throws_ok(
   $$insert into public.mensalidades (ct_id, aluno_id, valor, data_vencimento)
@@ -157,6 +182,16 @@ select is(
   (select count(*)::integer from public.vendas where id = '10000000-0000-4000-8000-000000000006'),
   1,
   'owner can read sales'
+);
+select is(
+  (select count(*)::integer from public.get_admin_finance_overview(
+    '10000000-0000-4000-8000-000000000001',
+    current_date,
+    date_trunc('month', current_date)::date,
+    true
+  )),
+  1,
+  'owner can read the finance overview'
 );
 select lives_ok(
   $$insert into public.mensalidades (ct_id, aluno_id, valor, data_vencimento)

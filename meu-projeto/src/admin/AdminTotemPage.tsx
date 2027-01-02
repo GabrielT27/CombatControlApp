@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
 import { useFaceCamera } from '../hooks/useFaceCamera'
 import { getErrorMessage } from '../lib/errors'
+import { fetchAllPages } from '../lib/pagination'
 import { descriptorToVector, detectFaceDescriptors } from '../lib/faceRecognition'
 import { supabase } from '../lib/supabase'
 import { enableTotemKiosk, TOTEM_KIOSK_PATH } from '../lib/totemKiosk'
@@ -111,11 +112,14 @@ export function AdminTotemPage({ kioskMode = false }: { kioskMode?: boolean }) {
       setLoading(true)
       setError(null)
       const [studentsResult, attendanceResult, classesResult, ctResult] = await Promise.all([
-        supabase.from('alunos').select('id, nome, modalidade, graduacao_atual')
-          .eq('ct_id', profile.ct_id).eq('status', 'ativo').order('nome'),
-        supabase.from('presencas').select('id, aluno_id, turma_id, created_at')
-          .eq('ct_id', profile.ct_id).eq('data', today),
-        supabase.from('turmas').select('*').eq('ct_id', profile.ct_id).eq('ativa', true),
+        fetchAllPages((from, to) => supabase.from('alunos').select('id, nome, modalidade, graduacao_atual')
+          .eq('ct_id', profile.ct_id).eq('status', 'ativo').order('nome')
+          .order('id', { ascending: true }).range(from, to)),
+        fetchAllPages((from, to) => supabase.from('presencas').select('id, aluno_id, turma_id, created_at')
+          .eq('ct_id', profile.ct_id).eq('data', today).order('id', { ascending: true }).range(from, to)),
+        fetchAllPages((from, to) => supabase.from('turmas').select('*')
+          .eq('ct_id', profile.ct_id).eq('ativa', true).order('horario_inicio')
+          .order('id', { ascending: true }).range(from, to)),
         supabase.from('cts').select('tem_totem_facial, dias_tolerancia_totem')
           .eq('id', profile.ct_id).single(),
       ])
@@ -195,6 +199,7 @@ export function AdminTotemPage({ kioskMode = false }: { kioskMode?: boolean }) {
         ? supabase.from('mensalidades').select('status, data_vencimento')
           .eq('ct_id', profile.ct_id).eq('aluno_id', match.id)
           .in('status', ['pendente', 'atrasado']).lt('data_vencimento', today)
+          .order('data_vencimento', { ascending: true }).limit(1)
         : Promise.resolve(null)
       const [feeResult, weeklyResult] = await Promise.all([
         feeRequest,

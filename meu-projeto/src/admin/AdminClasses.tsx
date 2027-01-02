@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Archive, CalendarDays, Camera, Check, ClipboardCheck, Pencil, Plus, RefreshCw, X } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
 import { getErrorMessage } from '../lib/errors'
+import { fetchAllPages } from '../lib/pagination'
 import { supabase } from '../lib/supabase'
 import type { Database } from '../lib/database.types'
 import { PhotoAttendance } from './PhotoAttendance'
@@ -63,11 +64,15 @@ export function AdminClassesPage() {
       setError(null)
       try {
         const [classResult, studentResult, teacherResult, ctResult] = await Promise.all([
-          supabase.from('turmas').select('*').eq('ct_id', profile.ct_id).eq('ativa', true).order('horario_inicio'),
-          supabase.from('alunos').select('id, nome, modalidade, status, consentimento_imagem')
-            .eq('ct_id', profile.ct_id).eq('status', 'ativo').order('nome'),
-          supabase.from('perfis').select('id, nome').eq('ct_id', profile.ct_id)
-            .in('role', ['dono', 'professor']).order('nome'),
+          fetchAllPages((from, to) => supabase.from('turmas').select('*')
+            .eq('ct_id', profile.ct_id).eq('ativa', true).order('horario_inicio')
+            .order('id', { ascending: true }).range(from, to)),
+          fetchAllPages((from, to) => supabase.from('alunos').select('id, nome, modalidade, status, consentimento_imagem')
+            .eq('ct_id', profile.ct_id).eq('status', 'ativo').order('nome')
+            .order('id', { ascending: true }).range(from, to)),
+          fetchAllPages((from, to) => supabase.from('perfis').select('id, nome').eq('ct_id', profile.ct_id)
+            .in('role', ['dono', 'professor']).order('nome')
+            .order('id', { ascending: true }).range(from, to)),
           supabase.from('cts').select('modalidades_ativas, tem_chamada_foto').eq('id', profile.ct_id).single(),
         ])
         if (classResult.error) throw classResult.error
@@ -311,8 +316,9 @@ function AttendanceSheet({
     async function load() {
       setLoading(true)
       setError(null)
-      const { data, error: loadError } = await supabase.from('presencas')
+      const { data, error: loadError } = await fetchAllPages((from, to) => supabase.from('presencas')
         .select('aluno_id').eq('ct_id', ctId).eq('turma_id', classItem.id).eq('data', date)
+        .order('aluno_id', { ascending: true }).range(from, to))
       if (loadError) {
         if (active) setError(getErrorMessage(loadError))
       } else if (active) {

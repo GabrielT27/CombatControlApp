@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, Copy, LogOut, MessageCircle, UserPlus } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
 import { getErrorMessage } from '../lib/errors'
+import { fetchAllPages } from '../lib/pagination'
 import { supabase } from '../lib/supabase'
 import type { Database } from '../lib/database.types'
 
@@ -61,6 +62,7 @@ export function StaffDashboard() {
 function StudentRoster() {
   const { profile } = useAuth()
   const [students, setStudents] = useState<AdminStudent[]>([])
+  const [activeCount, setActiveCount] = useState(0)
   const [plan, setPlan] = useState<CTPlan | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -78,24 +80,29 @@ function StudentRoster() {
       setLoading(true)
       setError(null)
       try {
-        const [planResult, studentsResult] = await Promise.all([
+        const [planResult, studentsResult, activeCountResult] = await Promise.all([
           supabase
             .from('cts')
             .select('plano, preco_mensal, limite_alunos, modalidades_ativas')
             .eq('id', profile.ct_id)
             .single(),
-          supabase
+          fetchAllPages((from, to) => supabase
             .from('alunos')
             .select('id, nome, modalidade, status, ativado_em, created_at')
             .eq('ct_id', profile.ct_id)
-            .order('created_at', { ascending: false }),
+            .order('created_at', { ascending: false }).order('id', { ascending: true })
+            .range(from, to)),
+          supabase.from('alunos').select('id', { count: 'exact', head: true })
+            .eq('ct_id', profile.ct_id).eq('status', 'ativo'),
         ])
 
         if (planResult.error) throw planResult.error
         if (studentsResult.error) throw studentsResult.error
+        if (activeCountResult.error) throw activeCountResult.error
         if (active) {
           setPlan(planResult.data)
           setStudents(studentsResult.data)
+          setActiveCount(activeCountResult.count ?? 0)
         }
       } catch (loadError) {
         if (active) setError(getErrorMessage(loadError))
@@ -110,7 +117,6 @@ function StudentRoster() {
     }
   }, [profile?.ct_id, refreshKey])
 
-  const activeCount = students.filter((student) => student.status === 'ativo').length
   const limitLabel = plan?.limite_alunos === null
     ? 'Ilimitado'
     : String(plan?.limite_alunos ?? '—')

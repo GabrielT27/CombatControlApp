@@ -3,6 +3,7 @@ import { LogOut, Search, X } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
 import { getErrorMessage } from '../lib/errors'
+import { fetchAllPages } from '../lib/pagination'
 import { supabase } from '../lib/supabase'
 import type { Database } from '../lib/database.types'
 import './SuperAdminPage.css'
@@ -103,7 +104,11 @@ export function SuperAdminPage() {
     async function loadCts() {
       setLoading(true)
       setLoadError(null)
-      const { data, error } = await supabase.rpc('get_platform_ct_overview')
+      const { data, error } = await fetchAllPages((from, to) => supabase
+        .rpc('get_platform_ct_overview')
+        .order('nome', { ascending: true })
+        .order('id', { ascending: true })
+        .range(from, to))
       if (!active) return
       if (error) setLoadError(getErrorMessage(error))
       else setCts(data)

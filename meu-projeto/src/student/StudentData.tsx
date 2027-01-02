@@ -10,6 +10,7 @@ import {
 } from 'react'
 import { useAuth } from '../auth/AuthProvider'
 import { getErrorMessage } from '../lib/errors'
+import { fetchAllPages } from '../lib/pagination'
 import { supabase } from '../lib/supabase'
 import { resolveAnnouncementImage } from '../lib/announcementImage'
 import type { Database } from '../lib/database.types'
@@ -62,6 +63,7 @@ type StudentDataValue = {
     | 'logo_url'
   > | null
   attendance: Presenca[]
+  attendanceCount: number
   classes: Turma[]
   announcements: Comunicado[]
   graduations: Graduacao[]
@@ -80,6 +82,7 @@ const emptyData: StudentDataPayload = {
   student: null,
   ct: null,
   attendance: [],
+  attendanceCount: 0,
   classes: [],
   announcements: [],
   graduations: [],
@@ -143,52 +146,68 @@ export function StudentDataProvider({ children }: { children: ReactNode }) {
 
       const [
         attendanceResult,
+        attendanceCountResult,
         classesResult,
         announcementsResult,
         graduationsResult,
         feesResult,
         workoutsResult,
       ] = await Promise.all([
-        supabase
+        fetchAllPages((from, to) => supabase
           .from('presencas')
           .select('*')
           .eq('ct_id', ctId)
           .eq('aluno_id', student.id)
-          .order('data', { ascending: false }),
-        supabase
+          .order('data', { ascending: false })
+          .order('id', { ascending: true })
+          .range(from, to)),
+        supabase.from('presencas').select('id', { count: 'exact', head: true })
+          .eq('ct_id', ctId).eq('aluno_id', student.id),
+        fetchAllPages((from, to) => supabase
           .from('turmas')
           .select('*')
           .eq('ct_id', ctId)
           .eq('ativa', true)
-          .order('horario_inicio'),
-        supabase
+          .order('horario_inicio')
+          .order('id', { ascending: true })
+          .range(from, to)),
+        fetchAllPages((from, to) => supabase
           .from('comunicados')
           .select('*')
           .eq('ct_id', ctId)
           .order('fixado', { ascending: false })
-          .order('created_at', { ascending: false }),
-        supabase
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: true })
+          .range(from, to)),
+        fetchAllPages((from, to) => supabase
           .from('graduacoes')
           .select('*')
           .eq('ct_id', ctId)
           .eq('aluno_id', student.id)
-          .order('data_conquista', { ascending: false }),
-        supabase
+          .order('data_conquista', { ascending: false })
+          .order('id', { ascending: true })
+          .range(from, to)),
+        fetchAllPages((from, to) => supabase
           .from('mensalidades')
           .select('*')
           .eq('ct_id', ctId)
           .eq('aluno_id', student.id)
-          .order('data_vencimento', { ascending: false }),
-        supabase
+          .order('data_vencimento', { ascending: false })
+          .order('id', { ascending: true })
+          .range(from, to)),
+        fetchAllPages((from, to) => supabase
           .from('treinos_cronometro')
           .select('*')
           .eq('ct_id', ctId)
           .eq('aluno_id', student.id)
-          .order('data_treino', { ascending: false }),
+          .order('data_treino', { ascending: false })
+          .order('id', { ascending: true })
+          .range(from, to)),
       ])
 
       const warnings: string[] = []
       if (attendanceResult.error) warnings.push(`Presenças: ${getErrorMessage(attendanceResult.error, 'Não foi possível carregar as presenças.')}`)
+      if (attendanceCountResult.error) warnings.push(`Total de presenças: ${getErrorMessage(attendanceCountResult.error, 'Não foi possível contar as presenças.')}`)
       if (classesResult.error) warnings.push(`Turmas: ${getErrorMessage(classesResult.error, 'Não foi possível carregar as turmas.')}`)
       if (announcementsResult.error) warnings.push(`Comunicados: ${getErrorMessage(announcementsResult.error, 'Não foi possível carregar os comunicados.')}`)
       if (graduationsResult.error) warnings.push(`Graduações: ${getErrorMessage(graduationsResult.error, 'Não foi possível carregar as graduações.')}`)
@@ -212,6 +231,7 @@ export function StudentDataProvider({ children }: { children: ReactNode }) {
           student,
           ct,
           attendance: attendanceResult.data ?? [],
+          attendanceCount: attendanceCountResult.count ?? attendanceResult.data.length,
           classes: classesResult.data ?? [],
           announcements,
           graduations: graduationsResult.data ?? [],
