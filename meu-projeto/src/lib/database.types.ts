@@ -82,6 +82,7 @@ type Turma = {
   horario_inicio: string
   horario_fim: string
   professor_id: string | null
+  ativa: boolean
   created_at: string
 }
 

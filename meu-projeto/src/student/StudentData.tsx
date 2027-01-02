@@ -162,6 +162,7 @@ export function StudentDataProvider({ children }: { children: ReactNode }) {
           .from('turmas')
           .select('*')
           .eq('ct_id', ctId)
+          .eq('ativa', true)
           .order('horario_inicio'),
         supabase
           .from('comunicados')

@@ -118,7 +118,7 @@ export function AdminTotemPage({ kioskMode = false }: { kioskMode?: boolean }) {
           .eq('ct_id', profile.ct_id).eq('status', 'ativo').order('nome'),
         supabase.from('presencas').select('id, aluno_id, turma_id, created_at')
           .eq('ct_id', profile.ct_id).eq('data', today),
-        supabase.from('turmas').select('*').eq('ct_id', profile.ct_id),
+        supabase.from('turmas').select('*').eq('ct_id', profile.ct_id).eq('ativa', true),
         supabase.from('cts').select('tem_totem_facial, dias_tolerancia_totem')
           .eq('id', profile.ct_id).single(),
       ])

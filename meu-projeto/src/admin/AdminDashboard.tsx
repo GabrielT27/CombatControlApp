@@ -172,7 +172,7 @@ export function AdminDashboardPage() {
           ).eq('ct_id', profile.ct_id)
             .order('created_at', { ascending: false }),
           supabase.from('turmas').select('*').eq('ct_id', profile.ct_id)
-            .order('horario_inicio'),
+            .eq('ativa', true).order('horario_inicio'),
           supabase.from('presencas').select('id', { count: 'exact', head: true })
             .eq('ct_id', profile.ct_id).gte('data', monthStart),
           supabase.from('presencas').select('id, aluno_id, data, created_at')

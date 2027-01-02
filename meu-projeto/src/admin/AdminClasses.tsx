@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { CalendarDays, Camera, Check, ClipboardCheck, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react'
+import { Archive, CalendarDays, Camera, Check, ClipboardCheck, Pencil, Plus, RefreshCw, X } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
 import { supabase } from '../lib/supabase'
 import type { Database } from '../lib/database.types'
@@ -66,7 +66,7 @@ export function AdminClassesPage() {
       setError(null)
       try {
         const [classResult, studentResult, teacherResult, ctResult] = await Promise.all([
-          supabase.from('turmas').select('*').eq('ct_id', profile.ct_id).order('horario_inicio'),
+          supabase.from('turmas').select('*').eq('ct_id', profile.ct_id).eq('ativa', true).order('horario_inicio'),
           supabase.from('alunos').select('id, nome, modalidade, status, consentimento_imagem')
             .eq('ct_id', profile.ct_id).eq('status', 'ativo').order('nome'),
           supabase.from('perfis').select('id, nome').eq('ct_id', profile.ct_id)
@@ -108,13 +108,13 @@ export function AdminClassesPage() {
     setRefreshKey((key) => key + 1)
   }
 
-  async function deleteClass(item: ClassRow) {
-    if (!window.confirm(`Excluir a turma “${item.nome}”?`)) return
+  async function archiveClass(item: ClassRow) {
+    if (!window.confirm(`Arquivar a turma “${item.nome}”? As presenças registradas serão mantidas.`)) return
     setError(null)
-    const { error: deleteError } = await supabase.from('turmas')
-      .delete().eq('id', item.id).eq('ct_id', profile?.ct_id ?? '')
-    if (deleteError) {
-      setError(messageFromError(deleteError))
+    const { error: archiveError } = await supabase.from('turmas')
+      .update({ ativa: false }).eq('id', item.id).eq('ct_id', profile?.ct_id ?? '')
+    if (archiveError) {
+      setError(messageFromError(archiveError))
       return
     }
     setRefreshKey((key) => key + 1)
@@ -138,8 +138,8 @@ export function AdminClassesPage() {
       ) : classes.length === 0 ? (
         <div className="classes-state">
           <CalendarDays size={25} />
-          <strong>Nenhuma turma cadastrada</strong>
-          <span>Crie sua primeira turma para organizar a grade e registrar presenças.</span>
+          <strong>Nenhuma turma ativa cadastrada</strong>
+          <span>Crie uma turma ativa para organizar a grade e registrar presenças.</span>
           <button className="classes-secondary-button" onClick={() => setEditor(null)} type="button"><Plus size={15} /> Cadastrar turma</button>
         </div>
       ) : (
@@ -159,7 +159,7 @@ export function AdminClassesPage() {
                         <button aria-label={`Fazer chamada de ${item.nome}`} onClick={() => setAttendanceClass(item)} title="Fazer chamada" type="button"><ClipboardCheck size={14} /></button>
                         {features.tem_chamada_foto && <button aria-label={`Chamada por foto de ${item.nome}`} onClick={() => setPhotoClass(item)} title="Chamada por foto" type="button"><Camera size={14} /></button>}
                         <button aria-label={`Editar ${item.nome}`} onClick={() => setEditor(item)} title="Editar turma" type="button"><Pencil size={14} /></button>
-                        <button aria-label={`Excluir ${item.nome}`} onClick={() => void deleteClass(item)} title="Excluir turma" type="button"><Trash2 size={14} /></button>
+                        <button aria-label={`Arquivar ${item.nome}`} onClick={() => void archiveClass(item)} title="Arquivar turma" type="button"><Archive size={14} /></button>
                       </div>
                     </div>
                   ))}
