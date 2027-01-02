@@ -174,6 +174,13 @@ export function RoundTimerProvider({ children }: { children: ReactNode }) {
   const [summary, setSummary] = useState<WorkoutSummary | null>(null)
   const [feedbackError, setFeedbackError] = useState<string | null>(null)
   const audioContext = useRef<AudioContext | null>(null)
+  const wakeLock = useRef<WakeLockSentinel | null>(null)
+  const phaseEndsAt = useRef<number | null>(null)
+  const phaseRemainingMs = useRef<number | null>(null)
+  const elapsedMsBase = useRef(0)
+  const elapsedSegmentStartedAt = useRef<number | null>(null)
+  const phaseSignalPending = useRef(false)
+  const tickRef = useRef<(() => void) | null>(null)
   const speechVoice = useRef<SpeechSynthesisVoice | null>(null)
   const sequenceTimeout = useRef<number | null>(null)
   const finishing = useRef(false)
@@ -229,6 +236,32 @@ export function RoundTimerProvider({ children }: { children: ReactNode }) {
   const updateTimer = useCallback((next: TimerSnapshot) => {
     timerRef.current = next
     setTimer(next)
+  }, [])
+
+  const acquireWakeLock = useCallback(async () => {
+    if (document.visibilityState !== 'visible') return
+    if (wakeLock.current && !wakeLock.current.released) return
+
+    try {
+      const lock = await navigator.wakeLock.request('screen')
+      if (timerRef.current.status !== 'running' || document.visibilityState !== 'visible') {
+        await lock.release()
+        return
+      }
+
+      wakeLock.current = lock
+      lock.addEventListener('release', () => {
+        if (wakeLock.current === lock) wakeLock.current = null
+      }, { once: true })
+    } catch {
+      // Wake Lock is an optional browser capability.
+    }
+  }, [])
+
+  const releaseWakeLock = useCallback(() => {
+    const lock = wakeLock.current
+    wakeLock.current = null
+    if (lock && !lock.released) void lock.release().catch(() => {})
   }, [])
 
   const unlockAudio = useCallback(() => {
@@ -404,6 +437,10 @@ export function RoundTimerProvider({ children }: { children: ReactNode }) {
   const finishSnapshot = useCallback(async (snapshot: TimerSnapshot) => {
     if (finishing.current) return
     finishing.current = true
+    phaseEndsAt.current = null
+    phaseRemainingMs.current = null
+    elapsedSegmentStartedAt.current = null
+    phaseSignalPending.current = false
     const finalTimer = { ...snapshot, status: 'finished' as const, remaining: 0 }
     updateTimer(finalTimer)
     const workout: WorkoutSummary = {
@@ -422,82 +459,165 @@ export function RoundTimerProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (timer.status !== 'running') return
 
-    const intervalId = window.setInterval(() => {
+    const tick = () => {
       const current = timerRef.current
       if (current.status !== 'running') return
-      const elapsed = current.elapsed + 1
+      const now = Date.now()
+      let deadline = phaseEndsAt.current
+      if (deadline === null) return
 
-      if (current.remaining > 1) {
-        const next = { ...current, remaining: current.remaining - 1, elapsed }
-        updateTimer(next)
-
-        if (current.phase === 'work' && current.remaining > 10 && next.remaining <= 10) playGong(1)
-        if (
-          current.phase === 'work'
-          && current.remaining > 1
-          && (current.workSeconds - current.remaining + 1) % voiceInterval === 0
-        ) {
-          speakSequence()
-        }
-        return
+      const elapsedAt = (timestamp: number) => {
+        const segmentStart = elapsedSegmentStartedAt.current
+        const segmentElapsed = segmentStart === null ? 0 : Math.max(0, timestamp - segmentStart)
+        return Math.floor((elapsedMsBase.current + segmentElapsed) / 1000)
       }
 
-      if (current.phase === 'work') {
-        const completedRounds = current.completedRounds + 1
-        playGong(3)
-        if (completedRounds >= current.rounds) {
-          void finishSnapshot({ ...current, elapsed, completedRounds })
-          return
-        }
+      let next = current
+      let crossedPhases = 0
+      while (deadline <= now) {
+        crossedPhases += 1
+        if (next.phase === 'work') {
+          const completedRounds = next.completedRounds + 1
+          if (completedRounds >= next.rounds) {
+            if (document.visibilityState === 'visible') playGong(1)
+            void finishSnapshot({
+              ...next,
+              elapsed: elapsedAt(deadline),
+              completedRounds,
+            })
+            return
+          }
 
-        if (current.restSeconds === 0) {
-          playGong(1)
-          updateTimer({
-            ...current,
+          if (next.restSeconds === 0) {
+            next = {
+              ...next,
+              phase: 'work',
+              round: next.round + 1,
+              remaining: next.workSeconds,
+              completedRounds,
+            }
+            deadline += next.workSeconds * 1000
+          } else {
+            next = {
+              ...next,
+              phase: 'rest',
+              remaining: next.restSeconds,
+              completedRounds,
+            }
+            deadline += next.restSeconds * 1000
+          }
+        } else {
+          next = {
+            ...next,
             phase: 'work',
-            round: current.round + 1,
-            remaining: current.workSeconds,
-            elapsed,
-            completedRounds,
-          })
-          speakSequence()
-          return
+            round: next.round + 1,
+            remaining: next.workSeconds,
+          }
+          deadline += next.workSeconds * 1000
         }
+      }
 
-        updateTimer({
-          ...current,
-          phase: 'rest',
-          remaining: current.restSeconds,
-          elapsed,
-          completedRounds,
-        })
+      phaseEndsAt.current = deadline
+      phaseRemainingMs.current = Math.max(0, deadline - now)
+      const remaining = Math.max(0, Math.ceil(phaseRemainingMs.current / 1000))
+      const elapsed = elapsedAt(now)
+      const visible = document.visibilityState === 'visible'
+      const hadPendingSignal = phaseSignalPending.current
+
+      if (crossedPhases > 0) {
+        if (visible) {
+          playGong(1)
+          phaseSignalPending.current = false
+          if (next.phase === 'work') speakSequence()
+        } else {
+          phaseSignalPending.current = true
+        }
+      } else if (visible && hadPendingSignal) {
+        phaseSignalPending.current = false
+        playGong(1)
+        if (current.phase === 'work') speakSequence()
+      } else if (
+        current.phase === 'work'
+        && current.remaining > 10
+        && remaining <= 10
+      ) {
+        playGong(1)
+      }
+
+      if (
+        crossedPhases === 0
+        && !hadPendingSignal
+        && current.phase === 'work'
+        && Math.floor((current.workSeconds - remaining) / voiceInterval)
+          > Math.floor((current.workSeconds - current.remaining) / voiceInterval)
+      ) {
+        speakSequence()
+      }
+
+      updateTimer({ ...next, remaining, elapsed })
+    }
+
+    tickRef.current = tick
+    const intervalId = window.setInterval(tick, 1000)
+
+    return () => {
+      window.clearInterval(intervalId)
+      if (tickRef.current === tick) tickRef.current = null
+    }
+  }, [finishSnapshot, playGong, speakSequence, timer.status, updateTimer, voiceInterval])
+
+  useEffect(() => {
+    if (timer.status === 'running') {
+      void acquireWakeLock()
+    } else {
+      releaseWakeLock()
+    }
+    return releaseWakeLock
+  }, [acquireWakeLock, releaseWakeLock, timer.status])
+
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState !== 'visible') {
+        releaseWakeLock()
         return
       }
 
-      playGong(1)
-      updateTimer({
-        ...current,
-        phase: 'work',
-        round: current.round + 1,
-        remaining: current.workSeconds,
-        elapsed,
-      })
-      speakSequence()
-    }, 1000)
+      if (audioContext.current?.state === 'suspended') {
+        void audioContext.current.resume().catch(() => {
+          setFeedbackError('O áudio não está disponível neste navegador ou dispositivo.')
+        })
+      }
+      if (timerRef.current.status === 'running') {
+        void acquireWakeLock()
+        tickRef.current?.()
+      }
+    }
 
-    return () => window.clearInterval(intervalId)
-  }, [finishSnapshot, playGong, speakSequence, timer.status, updateTimer, voiceInterval])
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange)
+  }, [acquireWakeLock, releaseWakeLock])
 
   const start = useCallback(() => {
     unlockAudio()
     const current = timerRef.current
     if (current.status === 'paused') {
+      const now = Date.now()
+      const remainingMs = phaseRemainingMs.current ?? current.remaining * 1000
+      phaseRemainingMs.current = remainingMs
+      phaseEndsAt.current = now + remainingMs
+      elapsedSegmentStartedAt.current = now
       updateTimer({ ...current, status: 'running' })
       return
     }
 
     finishing.current = false
     setSummary(null)
+    const now = Date.now()
+    phaseRemainingMs.current = workSeconds * 1000
+    phaseEndsAt.current = now + workSeconds * 1000
+    elapsedMsBase.current = 0
+    elapsedSegmentStartedAt.current = now
+    phaseSignalPending.current = false
     const next: TimerSnapshot = {
       status: 'running',
       phase: 'work',
@@ -523,13 +643,32 @@ export function RoundTimerProvider({ children }: { children: ReactNode }) {
   }, [playGong, speakPhrase, unlockAudio])
 
   const pause = useCallback(() => {
+    tickRef.current?.()
     const current = timerRef.current
     if (current.status === 'running') {
       if (sequenceTimeout.current !== null) {
         window.clearTimeout(sequenceTimeout.current)
         sequenceTimeout.current = null
       }
-      updateTimer({ ...current, status: 'paused' })
+      const now = Date.now()
+      const segmentStart = elapsedSegmentStartedAt.current
+      if (segmentStart !== null) {
+        elapsedMsBase.current += Math.max(0, now - segmentStart)
+      }
+      elapsedSegmentStartedAt.current = null
+      const deadline = phaseEndsAt.current
+      const remainingMs = deadline === null
+        ? phaseRemainingMs.current ?? current.remaining * 1000
+        : Math.max(0, deadline - now)
+      phaseRemainingMs.current = remainingMs
+      const remaining = Math.max(0, Math.ceil(remainingMs / 1000))
+      phaseEndsAt.current = null
+      updateTimer({
+        ...current,
+        status: 'paused',
+        remaining,
+        elapsed: Math.floor(elapsedMsBase.current / 1000),
+      })
     }
   }, [updateTimer])
 
@@ -539,6 +678,11 @@ export function RoundTimerProvider({ children }: { children: ReactNode }) {
       window.clearTimeout(sequenceTimeout.current)
       sequenceTimeout.current = null
     }
+    phaseEndsAt.current = null
+    phaseRemainingMs.current = null
+    elapsedMsBase.current = 0
+    elapsedSegmentStartedAt.current = null
+    phaseSignalPending.current = false
     window.speechSynthesis?.cancel()
     setSummary(null)
     updateTimer({
@@ -555,9 +699,14 @@ export function RoundTimerProvider({ children }: { children: ReactNode }) {
   const finish = useCallback(() => {
     const current = timerRef.current
     if (current.status !== 'running' && current.status !== 'paused') return
-    if (current.elapsed < 1) return
+    const segmentStart = elapsedSegmentStartedAt.current
+    const elapsed = Math.floor((
+      elapsedMsBase.current
+      + (segmentStart === null ? 0 : Math.max(0, Date.now() - segmentStart))
+    ) / 1000)
+    if (elapsed < 1) return
     playGong(3)
-    void finishSnapshot(current)
+    void finishSnapshot({ ...current, elapsed })
   }, [finishSnapshot, playGong])
 
   const applyPreset = useCallback((preset: 'sparring' | 'bag' | 'amateur') => {
