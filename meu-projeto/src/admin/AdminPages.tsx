@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, Copy, LogOut, MessageCircle, UserPlus } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
 import { supabase } from '../lib/supabase'
@@ -179,15 +179,20 @@ function StudentRoster() {
 
 export function InviteStudentPage() {
   const { profile } = useAuth()
+  const [searchParams] = useSearchParams()
+  const existingStudentId = searchParams.get('aluno_id')
   const [modalities, setModalities] = useState<string[]>([])
   const [plan, setPlan] = useState<CTPlan | null>(null)
   const [studentCount, setStudentCount] = useState(0)
   const [modality, setModality] = useState('')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
-  const [delivery, setDelivery] = useState<'email' | 'link'>('email')
-  const [activationLink, setActivationLink] = useState<string | null>(null)
-  const [inviteName, setInviteName] = useState<string | null>(null)
+  const [existingStudent, setExistingStudent] = useState<{
+    id: string
+    nome: string
+    modalidade: string
+  } | null>(null)
+  const [whatsappMessage, setWhatsappMessage] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const [loadingModalities, setLoadingModalities] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -225,8 +230,29 @@ export function InviteStudentPage() {
           setStudentCount(countResult.count ?? 0)
           setModalities(ctResult.data.modalidades_ativas)
           setModality((current) => current || ctResult.data.modalidades_ativas[0] || '')
-          setError(null)
         }
+        if (existingStudentId) {
+          if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(existingStudentId)) {
+            throw new Error('O identificador do aluno é inválido.')
+          }
+          const { data: student, error: studentError } = await supabase
+            .from('alunos')
+            .select('id, ct_id, nome, modalidade, user_id')
+            .eq('ct_id', profile.ct_id)
+            .eq('id', existingStudentId)
+            .maybeSingle()
+          if (studentError) throw studentError
+          if (!student) throw new Error('O aluno não foi encontrado neste CT.')
+          if (student.user_id) throw new Error('Este aluno já possui uma conta vinculada.')
+          if (active) {
+            setExistingStudent({
+              id: student.id,
+              nome: student.nome,
+              modalidade: student.modalidade,
+            })
+          }
+        }
+        if (active) setError(null)
       } catch (loadError) {
         if (active) setError(messageFromError(loadError))
       } finally {
@@ -238,25 +264,29 @@ export function InviteStudentPage() {
     return () => {
       active = false
     }
-  }, [profile?.ct_id])
+  }, [existingStudentId, profile?.ct_id])
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setBusy(true)
     setError(null)
     setNotice(null)
-    setActivationLink(null)
+    setWhatsappMessage(null)
     setCopied(false)
 
     try {
+      if (existingStudentId && !existingStudent) {
+        throw new Error('O aluno existente não está disponível para convite.')
+      }
       const { data, error: inviteError } = await supabase.functions.invoke<{
         email: string
         student_id: string
-        delivery: 'email' | 'link'
-        invitation_sent: boolean
-        activation_link?: string
+        student_name: string
+        invitation_recorded: boolean
       }>('invite-student', {
-        body: { name: name.trim(), email: email.trim(), modality, delivery },
+        body: existingStudent
+          ? { aluno_id: existingStudent.id, email: email.trim() }
+          : { name: name.trim(), email: email.trim(), modality },
       })
 
       if (inviteError) {
@@ -268,18 +298,14 @@ export function InviteStudentPage() {
         throw inviteError
       }
       if (!data?.student_id) throw new Error('O servidor não confirmou o convite.')
-      if (data.delivery === 'link' && !data.activation_link) {
-        throw new Error('O convite foi criado, mas o servidor não retornou o link de ativação.')
-      }
+      if (!data.invitation_recorded) throw new Error('O convite não foi registrado.')
 
-      setNotice(data.delivery === 'email'
-        ? `Convite enviado por e-mail para ${data.email}.`
-        : `Link de ativação gerado para ${data.email}. Envie-o diretamente ao aluno.`)
-      setActivationLink(data.activation_link ?? null)
-      setInviteName(name.trim())
-      setStudentCount((count) => count + 1)
-      setName('')
-      setEmail('')
+      setNotice(`Convite registrado para ${data.email}. Compartilhe a mensagem pelo WhatsApp.`)
+      setWhatsappMessage(
+        `Olá${data.student_name ? `, ${data.student_name}` : ''}! Seu convite para o app.combate está registrado. Acesse ${window.location.origin} e entre com o Google usando exatamente este e-mail: ${data.email}. O convite do CT será vinculado após o login.`,
+      )
+      if (!existingStudent) setStudentCount((count) => count + 1)
+      if (!existingStudentId) setName('')
     } catch (inviteError) {
       setError(messageFromError(inviteError))
     } finally {
@@ -287,22 +313,22 @@ export function InviteStudentPage() {
     }
   }
 
-  async function copyActivationLink() {
-    if (!activationLink) return
+  async function copyWhatsappMessage() {
+    if (!whatsappMessage) return
     setError(null)
     try {
-      await navigator.clipboard.writeText(activationLink)
+      await navigator.clipboard.writeText(whatsappMessage)
       setCopied(true)
     } catch (copyError) {
-      setError(`Não foi possível copiar automaticamente: ${messageFromError(copyError)}. Selecione e copie o link exibido.`)
+      setError(`Não foi possível copiar automaticamente: ${messageFromError(copyError)}. Selecione e copie o texto exibido.`)
     }
   }
 
   const limitReached = Boolean(
-    plan && plan.limite_alunos !== null && studentCount >= plan.limite_alunos,
+    !existingStudentId && plan && plan.limite_alunos !== null && studentCount >= plan.limite_alunos,
   )
-  const whatsappUrl = activationLink
-    ? `https://wa.me/?text=${encodeURIComponent(`Olá${inviteName ? `, ${inviteName}` : ''}! Ative seu acesso ao app.combate por este link: ${activationLink}`)}`
+  const whatsappUrl = whatsappMessage
+    ? `https://wa.me/?text=${encodeURIComponent(whatsappMessage)}`
     : null
 
   return (
@@ -319,7 +345,7 @@ export function InviteStudentPage() {
 
       <section className="admin-card">
         <p className="admin-card-description">
-          Envie um convite por e-mail ou gere um link seguro para compartilhar diretamente pelo WhatsApp.
+          Registre o convite. O aluno deve entrar com a conta Google que usa o e-mail informado; depois, o convite será vinculado automaticamente.
         </p>
         {plan && (
           <p className="roster-limit-note invite-limit-note">
@@ -327,15 +353,27 @@ export function InviteStudentPage() {
           </p>
         )}
         <form className="auth-form invite-form" onSubmit={(event) => void handleSubmit(event)}>
-          <label className="field-label" htmlFor="invite-student-name">Nome do aluno</label>
-          <input
-            autoComplete="name"
-            className="auth-input"
-            id="invite-student-name"
-            onChange={(event) => setName(event.target.value)}
-            required
-            value={name}
-          />
+          {existingStudentId ? (
+            existingStudent ? (
+              <p className="form-success" role="status">
+                Convite para cadastro existente: <strong>{existingStudent.nome}</strong> · {existingStudent.modalidade}
+              </p>
+            ) : loadingModalities ? (
+              <p role="status">Verificando cadastro do aluno…</p>
+            ) : null
+          ) : (
+            <>
+              <label className="field-label" htmlFor="invite-student-name">Nome do aluno</label>
+              <input
+                autoComplete="name"
+                className="auth-input"
+                id="invite-student-name"
+                onChange={(event) => setName(event.target.value)}
+                required
+                value={name}
+              />
+            </>
+          )}
 
           <label className="field-label" htmlFor="invite-student-email">E-mail do aluno</label>
           <input
@@ -348,45 +386,38 @@ export function InviteStudentPage() {
             value={email}
           />
 
-          <label className="field-label" htmlFor="invite-student-modality">Modalidade</label>
-          <select
-            className="auth-input invite-select"
-            disabled={loadingModalities || modalities.length === 0}
-            id="invite-student-modality"
-            onChange={(event) => setModality(event.target.value)}
-            required
-            value={modality}
-          >
-            {modalities.length === 0 && <option value="">Nenhuma modalidade ativa</option>}
-            {modalities.map((item) => <option key={item} value={item}>{item}</option>)}
-          </select>
-
-          <label className="field-label" htmlFor="invite-delivery">Como enviar o convite</label>
-          <select
-            className="auth-input invite-select"
-            id="invite-delivery"
-            onChange={(event) => setDelivery(event.target.value === 'link' ? 'link' : 'email')}
-            value={delivery}
-          >
-            <option value="email">Enviar por e-mail</option>
-            <option value="link">Gerar link para WhatsApp</option>
-          </select>
+          {!existingStudentId && (
+            <>
+              <label className="field-label" htmlFor="invite-student-modality">Modalidade</label>
+              <select
+                className="auth-input invite-select"
+                disabled={loadingModalities || modalities.length === 0}
+                id="invite-student-modality"
+                onChange={(event) => setModality(event.target.value)}
+                required
+                value={modality}
+              >
+                {modalities.length === 0 && <option value="">Nenhuma modalidade ativa</option>}
+                {modalities.map((item) => <option key={item} value={item}>{item}</option>)}
+              </select>
+            </>
+          )}
 
           {error && <p className="form-error" role="alert">{error}</p>}
           {notice && <p className="form-success" role="status">{notice}</p>}
-          {activationLink && (
+          {whatsappMessage && (
             <div className="activation-link-panel">
-              <label className="field-label" htmlFor="activation-link">Link de ativação</label>
+              <label className="field-label" htmlFor="invite-whatsapp-message">Mensagem para enviar pelo WhatsApp</label>
               <textarea
                 className="auth-input activation-link-input"
-                id="activation-link"
+                id="invite-whatsapp-message"
                 readOnly
-                value={activationLink}
+                value={whatsappMessage}
               />
               <div className="activation-link-actions">
-                <button className="primary-button" onClick={() => void copyActivationLink()} type="button">
+                <button className="primary-button" onClick={() => void copyWhatsappMessage()} type="button">
                   <Copy size={15} />
-                  {copied ? 'Link copiado' : 'Copiar link'}
+                  {copied ? 'Texto copiado' : 'Copiar texto'}
                 </button>
                 {whatsappUrl && (
                   <a className="whatsapp-button" href={whatsappUrl} rel="noreferrer" target="_blank">
@@ -399,12 +430,16 @@ export function InviteStudentPage() {
           )}
           <button
             className="primary-button auth-submit"
-            disabled={busy || loadingModalities || modalities.length === 0 || !plan || limitReached}
+            disabled={
+              busy
+              || loadingModalities
+              || !plan
+              || limitReached
+              || (existingStudentId ? !existingStudent : modalities.length === 0)
+            }
             type="submit"
           >
-            {busy
-              ? delivery === 'email' ? 'Enviando convite…' : 'Gerando link…'
-              : delivery === 'email' ? 'Enviar convite' : 'Gerar link de ativação'}
+            {busy ? 'Registrando convite…' : 'Registrar convite'}
           </button>
           {limitReached && (
             <p className="form-error" role="alert">

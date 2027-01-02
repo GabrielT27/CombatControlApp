@@ -60,9 +60,8 @@ Deno.serve(async (request: Request) => {
   const supabaseUrl = Deno.env.get('SUPABASE_URL')
   const publishableKey = configuredKey('SUPABASE_ANON_KEY', 'SUPABASE_PUBLISHABLE_KEYS')
   const serviceKey = configuredKey('SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_SECRET_KEYS')
-  const appUrl = Deno.env.get('APP_URL')
-  if (!supabaseUrl || !publishableKey || !serviceKey || !appUrl) {
-    console.error('Missing Supabase or APP_URL function configuration.')
+  if (!supabaseUrl || !publishableKey || !serviceKey) {
+    console.error('Missing Supabase function configuration.')
     return respond(500, { error: 'O serviço de convites não está configurado.' })
   }
 
@@ -76,6 +75,7 @@ Deno.serve(async (request: Request) => {
   })
 
   let studentId: string | null = null
+  let createdStudent = false
 
   try {
     const { data: userData, error: userError } = await userClient.auth.getUser(accessToken)
@@ -108,20 +108,18 @@ Deno.serve(async (request: Request) => {
     const name = typeof payload.name === 'string' ? payload.name.trim() : ''
     const email = typeof payload.email === 'string' ? payload.email.trim().toLowerCase() : ''
     const modality = typeof payload.modality === 'string' ? payload.modality.trim() : ''
-    const delivery = payload.delivery === 'link' ? 'link' : payload.delivery === 'email' || payload.delivery === undefined
-      ? 'email'
-      : null
-    if (name.length < 2 || name.length > 120) {
+    const alunoId = typeof payload.aluno_id === 'string' ? payload.aluno_id.trim() : ''
+    if (payload.aluno_id !== undefined && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(alunoId)) {
+      return respond(400, { error: 'O identificador do aluno é inválido.' })
+    }
+    if (!alunoId && (name.length < 2 || name.length > 120)) {
       return respond(400, { error: 'Informe um nome entre 2 e 120 caracteres.' })
     }
     if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return respond(400, { error: 'Informe um endereço de e-mail válido.' })
     }
-    if (!modality) {
+    if (!alunoId && !modality) {
       return respond(400, { error: 'Selecione uma modalidade ativa no CT.' })
-    }
-    if (!delivery) {
-      return respond(400, { error: 'Selecione o envio por e-mail ou a geração de link.' })
     }
 
     const { data: ct, error: ctError } = await userClient
@@ -131,43 +129,77 @@ Deno.serve(async (request: Request) => {
       .single()
 
     if (ctError) throw ctError
-    if (!ct.modalidades_ativas.includes(modality)) {
+    if (!alunoId && !ct.modalidades_ativas.includes(modality)) {
       return respond(400, { error: 'A modalidade selecionada não está ativa neste CT.' })
     }
 
-    const { count: currentStudents, error: countError } = await userClient
-      .from('alunos')
-      .select('id', { count: 'exact', head: true })
-      .eq('ct_id', profile.ct_id)
-      .eq('status', 'ativo')
+    let studentName = name
+    if (alunoId) {
+      const { data: student, error: studentError } = await userClient
+        .from('alunos')
+        .select('id, ct_id, nome, modalidade, user_id')
+        .eq('id', alunoId)
+        .maybeSingle()
 
-    if (countError) throw countError
-    if (ct.limite_alunos !== null && (currentStudents ?? 0) >= ct.limite_alunos) {
-      return respond(409, {
-        error: `O plano ${ct.plano.toUpperCase()} permite até ${ct.limite_alunos} alunos ativos. Convites pendentes também ocupam vaga.`,
-      })
-    }
+      if (studentError) throw studentError
+      if (!student || student.ct_id !== profile.ct_id) {
+        return respond(404, { error: 'O aluno não foi encontrado neste CT.' })
+      }
+      if (student.user_id) {
+        return respond(409, { error: 'Este aluno já possui uma conta vinculada.' })
+      }
 
-    const { data: student, error: studentError } = await userClient
-      .from('alunos')
-      .insert({
-        ct_id: profile.ct_id,
-        nome: name,
-        modalidade: modality,
-        user_id: null,
-      })
-      .select('id')
-      .single()
+      const { data: pendingInvite, error: pendingInviteError } = await adminClient
+        .from('convites_alunos')
+        .select('token')
+        .eq('aluno_id', student.id)
+        .is('consumed_at', null)
+        .gt('expires_at', new Date().toISOString())
+        .limit(1)
+        .maybeSingle()
 
-    if (studentError) {
-      if (studentError.message.includes('APP_COMBATE_LIMIT:')) {
+      if (pendingInviteError) throw pendingInviteError
+      if (pendingInvite) {
+        return respond(409, { error: 'Este aluno já possui um convite pendente.' })
+      }
+      studentId = student.id
+      studentName = student.nome
+    } else {
+      const { count: currentStudents, error: countError } = await userClient
+        .from('alunos')
+        .select('id', { count: 'exact', head: true })
+        .eq('ct_id', profile.ct_id)
+        .eq('status', 'ativo')
+
+      if (countError) throw countError
+      if (ct.limite_alunos !== null && (currentStudents ?? 0) >= ct.limite_alunos) {
         return respond(409, {
-          error: `${studentError.message.split('APP_COMBATE_LIMIT:')[1].trim()} Convites pendentes também ocupam vaga.`,
+          error: `O plano ${ct.plano.toUpperCase()} permite até ${ct.limite_alunos} alunos ativos. Convites pendentes também ocupam vaga.`,
         })
       }
-      throw studentError
+
+      const { data: student, error: studentError } = await userClient
+        .from('alunos')
+        .insert({
+          ct_id: profile.ct_id,
+          nome,
+          modalidade,
+          user_id: null,
+        })
+        .select('id')
+        .single()
+
+      if (studentError) {
+        if (studentError.message.includes('APP_COMBATE_LIMIT:')) {
+          return respond(409, {
+            error: `${studentError.message.split('APP_COMBATE_LIMIT:')[1].trim()} Convites pendentes também ocupam vaga.`,
+          })
+        }
+        throw studentError
+      }
+      studentId = student.id
+      createdStudent = true
     }
-    studentId = student.id
 
     const invitationToken = crypto.randomUUID()
     const { error: inviteRecordError } = await adminClient
@@ -175,56 +207,22 @@ Deno.serve(async (request: Request) => {
       .insert({
         token: invitationToken,
         ct_id: profile.ct_id,
-        aluno_id: student.id,
+        aluno_id: studentId,
         email,
-        nome: name,
+        nome: studentName,
         criado_por: userData.user.id,
       })
 
     if (inviteRecordError) throw inviteRecordError
 
-    const redirectTo = new URL('/convite/aceitar', appUrl).toString()
-    let activationLink: string | undefined
-    let invitationError: Error | null = null
-
-    if (delivery === 'email') {
-      const { error } = await adminClient.auth.admin.inviteUserByEmail(email, {
-        data: { combat_invite_token: invitationToken },
-        redirectTo,
-      })
-      invitationError = error
-    } else {
-      const { data: inviteData, error } = await adminClient.auth.admin.generateLink({
-        type: 'invite',
-        email,
-        options: {
-          data: { combat_invite_token: invitationToken },
-          redirectTo,
-        },
-      })
-      invitationError = error
-      activationLink = inviteData?.properties?.action_link
-      if (!error && !activationLink) {
-        throw new Error('Supabase não retornou o link de ativação.')
-      }
-    }
-
-    if (invitationError) {
-      await removePendingStudent(userClient, student.id)
-      studentId = null
-      const status = /already|registered|exists/i.test(invitationError.message) ? 409 : 400
-      return respond(status, { error: invitationError.message })
-    }
-
     return respond(200, {
       email,
-      student_id: student.id,
-      delivery,
-      invitation_sent: delivery === 'email',
-      ...(activationLink ? { activation_link: activationLink } : {}),
+      student_id: studentId,
+      student_name: studentName,
+      invitation_recorded: true,
     })
   } catch (error) {
-    if (studentId) await removePendingStudent(userClient, studentId)
+    if (createdStudent && studentId) await removePendingStudent(adminClient, studentId)
     console.error('Student invitation failed.', error)
     return respond(500, { error: 'Não foi possível enviar o convite. Tente novamente.' })
   }

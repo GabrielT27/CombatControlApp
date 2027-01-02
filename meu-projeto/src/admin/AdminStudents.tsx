@@ -8,6 +8,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  UserPlus,
   X,
 } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
@@ -20,6 +21,7 @@ type Student = Pick<
   Database['public']['Tables']['alunos']['Row'],
   | 'id'
   | 'ct_id'
+  | 'user_id'
   | 'nome'
   | 'telefone'
   | 'data_nascimento'
@@ -464,7 +466,7 @@ export function AdminStudentsPage() {
       try {
         const [studentResult, ctResult] = await Promise.all([
           supabase.from('alunos')
-            .select('id, ct_id, nome, telefone, data_nascimento, categoria_idade, modalidade, graduacao_atual, graus_atuais, data_ultima_graduacao, plano_nome, frequencia_semanal_meta, status, termo_aptidao_fisica, consentimento_biometria, consentimento_biometria_em, consentimento_imagem, created_at')
+            .select('id, ct_id, user_id, nome, telefone, data_nascimento, categoria_idade, modalidade, graduacao_atual, graus_atuais, data_ultima_graduacao, plano_nome, frequencia_semanal_meta, status, termo_aptidao_fisica, consentimento_biometria, consentimento_biometria_em, consentimento_imagem, created_at')
             .eq('ct_id', profile.ct_id)
             .order('nome', { ascending: true }),
           supabase.from('cts')
@@ -624,7 +626,7 @@ export function AdminStudentRecordPage() {
       try {
         const [studentResult, ctResult] = await Promise.all([
           supabase.from('alunos')
-            .select('id, ct_id, nome, telefone, data_nascimento, categoria_idade, modalidade, graduacao_atual, graus_atuais, data_ultima_graduacao, plano_nome, frequencia_semanal_meta, status, termo_aptidao_fisica, created_at')
+            .select('id, ct_id, user_id, nome, telefone, data_nascimento, categoria_idade, modalidade, graduacao_atual, graus_atuais, data_ultima_graduacao, plano_nome, frequencia_semanal_meta, status, termo_aptidao_fisica, created_at')
             .eq('ct_id', profile.ct_id)
             .eq('id', id)
             .maybeSingle(),
@@ -766,6 +768,11 @@ export function AdminStudentRecordPage() {
           <h1>{student.nome}</h1>
           <p>{student.modalidade} · {student.graduacao_atual} · {statusLabel(student.status)}</p>
         </div>
+        {!student.user_id && (
+          <Link className="students-edit-link" to={`/admin/alunos/convidar?aluno_id=${student.id}`}>
+            <UserPlus size={15} /> Convidar
+          </Link>
+        )}
         <button className="students-edit-link" onClick={() => setEditing(true)} type="button">
           <Pencil size={15} /> Editar cadastro
         </button>
